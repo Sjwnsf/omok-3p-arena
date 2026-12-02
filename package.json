@@ -1,6 +1,6 @@
 {
   "name": "omok-online",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "license": "UNLICENSED",
   "description": "Pure Vanilla JS 3-Player Tactical Omok with Special Items and Multi-Room Socket.IO Multiplayer",
