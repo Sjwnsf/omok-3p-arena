@@ -1,3 +1,3 @@
 User-agent: *
 Allow: /
-Sitemap: http://ssamgoo.kro.kr/sitemap.xml
+Sitemap: http://ssamgoo.p-e.kr/sitemap.xml
