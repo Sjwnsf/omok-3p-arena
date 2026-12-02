@@ -5148,6 +5148,21 @@ body.reduce-motion .score-status-pill.flag-crown-four-alert {
   padding: 5px 10px;
 }
 
+.btn-lobby-return.is-leave-room,
+.btn-leave-room {
+  background: #FFF1F2;
+  border: 1px solid #FDA4AF;
+  color: #BE123C;
+  font-weight: 700;
+}
+
+.btn-lobby-return.is-leave-room:hover:not(:disabled),
+.btn-leave-room:hover:not(:disabled) {
+  background: #FFE4E6;
+  border-color: #FB7185;
+  color: #9F1239;
+}
+
 .online-room-code-bar {
   display: flex;
   align-items: center;
@@ -5759,6 +5774,28 @@ body.reduce-motion .score-status-pill.flag-crown-four-alert {
   text-decoration: underline;
 }
 
+.lobby-version-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(37, 99, 235, 0.28);
+  background: #EFF6FF;
+  color: #1D4ED8;
+  font-size: 0.7rem;
+  font-weight: 800;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
+}
+
+.lobby-version-badge:hover {
+  background: #DBEAFE;
+  border-color: rgba(37, 99, 235, 0.55);
+  transform: translateY(-1px);
+}
+
 /* ⚖️ 이용약관 · 개인정보처리방침 모달 */
 .legal-overlay {
   position: fixed;
@@ -5856,6 +5893,114 @@ body.reduce-motion .score-status-pill.flag-crown-four-alert {
   color: #334155;
 }
 
+/* 📋 버전 및 패치노트 모달 */
+.patch-notes-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 84;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(15, 23, 42, 0.58);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.patch-notes-overlay.hidden {
+  display: none;
+}
+
+.patch-notes-card {
+  width: min(560px, 100%);
+  max-height: min(85vh, 660px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 20px;
+  border-radius: 18px;
+  background: #FFFFFF;
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.3);
+  overflow: hidden;
+}
+
+.patch-notes-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-right: 2px;
+}
+
+.patch-note-entry {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.patch-note-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.patch-note-ver {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #DBEAFE;
+  color: #1D4ED8;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.patch-note-date {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-dim);
+}
+
+.patch-note-title {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.patch-note-changes {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.8rem;
+  line-height: 1.48;
+  color: #334155;
+}
+
+.patch-notes-empty {
+  margin: 0;
+  padding: 18px 12px;
+  text-align: center;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.patch-notes-empty.is-error {
+  color: #B91C1C;
+  font-weight: 700;
+}
+
 /* 📜 게임 규칙 모달 */
 .rules-overlay {
   position: fixed;
@@ -5939,74 +6084,160 @@ body.reduce-motion .score-status-pill.flag-crown-four-alert {
   color: #334155;
 }
 
-/* 📱 3인 로컬 대전 턴 전환 은닉 정보 보호 오버레이 */
-.local-handoff-overlay {
-  position: fixed;
+/* 🌐 온라인 방 시작 전 오목판 위 블러 반투명 대기 오버레이 */
+.online-waiting-overlay {
+  position: absolute;
   inset: 0;
-  z-index: 68;
+  z-index: 16;
+  border-radius: inherit;
+  background: rgba(248, 247, 244, 0.56);
+  backdrop-filter: blur(7px);
+  -webkit-backdrop-filter: blur(7px);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: rgba(15, 23, 42, 0.96);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
 }
 
-.local-handoff-overlay.hidden {
+.online-waiting-overlay.hidden {
   display: none;
 }
 
-.local-handoff-card {
-  width: min(440px, 100%);
+.online-waiting-card {
+  width: min(100%, 440px);
+  max-height: 92%;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.90);
+  border: 1.5px solid rgba(203, 213, 225, 0.92);
+  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.16);
+  text-align: center;
+}
+
+.waiting-overlay-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.waiting-overlay-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #FEF3C7;
+  border: 1px solid #FDE68A;
+  color: #B45309;
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+
+.waiting-overlay-badge.is-ready {
+  background: #DCFCE7;
+  border-color: #86EFAC;
+  color: #166534;
+}
+
+.waiting-overlay-count {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #1D4ED8;
+  background: #EFF6FF;
+  border: 1px solid #BFDBFE;
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+
+.waiting-overlay-title {
+  margin: 2px 0 0;
+  font-size: 1.1rem;
+  font-weight: 900;
+  color: var(--text-primary);
+}
+
+.waiting-overlay-meta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.waiting-overlay-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.84rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: #1E3A8A;
+  background: #EFF6FF;
+  border: 1px solid #BFDBFE;
+  padding: 3px 10px;
+  border-radius: 8px;
+}
+
+.waiting-overlay-slots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.waiting-slot-chip {
   display: flex;
   flex-direction: column;
   align-items: center;
-  text-align: center;
-  gap: 12px;
-  padding: 24px 22px;
-  border-radius: 18px;
-  background: #FFFFFF;
-  border: 1.5px solid var(--border-strong);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  gap: 4px;
+  padding: 8px 6px;
+  border-radius: 10px;
+  background: rgba(248, 250, 252, 0.9);
+  border: 1px dashed #CBD5E1;
 }
 
-.local-handoff-stone-wrap {
-  display: inline-flex;
+.waiting-slot-chip.is-filled {
+  background: #FFFFFF;
+  border: 1px solid #93C5FD;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.08);
+}
+
+.waiting-slot-role {
+  font-size: 0.69rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.waiting-slot-name {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.waiting-overlay-hint {
+  margin: 0;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  word-break: keep-all;
+}
+
+.waiting-overlay-actions {
+  display: flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: #F1F5F9;
-  border: 1px solid #CBD5E1;
+  flex-wrap: wrap;
 }
 
-.local-handoff-tag {
-  font-size: 0.76rem;
-  font-weight: 800;
-  color: #334155;
-}
-
-.local-handoff-title {
-  margin: 0;
-  font-size: 1.32rem;
-  font-weight: 900;
-  color: #0F172A;
-}
-
-.local-handoff-desc {
-  margin: 0;
-  font-size: 0.84rem;
-  line-height: 1.5;
-  color: #475569;
-}
-
-.local-handoff-confirm-btn {
-  width: 100%;
-  min-height: 44px;
+.waiting-overlay-actions .btn {
+  flex: 1 1 0;
+  min-width: 104px;
   justify-content: center;
-  font-size: 0.94rem;
-  font-weight: 800;
 }
 
 /* ==========================================================================
@@ -6522,6 +6753,7 @@ body.reduce-motion .score-status-pill.flag-crown-four-alert {
   /* 모달 · 오버레이 · 도감 · 결과 배너 · 마스터 패널 폭/높이 보정 */
   .nickname-overlay,
   .card-draw-overlay,
+  .online-waiting-overlay,
   .item-choice-overlay {
     position: fixed;
     inset: 0;
@@ -6532,6 +6764,7 @@ body.reduce-motion .score-status-pill.flag-crown-four-alert {
 
   .nickname-card,
   .card-draw-modal,
+  .online-waiting-card,
   .item-choice-card,
   .codex-modal-card {
     width: 100%;
@@ -6578,7 +6811,8 @@ body.reduce-motion .score-status-pill.flag-crown-four-alert {
 
   .codex-overlay,
   .rules-overlay,
-  .legal-overlay {
+  .legal-overlay,
+  .patch-notes-overlay {
     padding: 12px;
     z-index: 84;
   }
@@ -6622,7 +6856,7 @@ body.reduce-motion .score-status-pill.flag-crown-four-alert {
   .lobby-join-btn,
   .lobby-quick-btn,
   .lobby-refresh-btn,
-  .local-handoff-confirm-btn {
+  .waiting-overlay-actions .btn {
     min-height: 44px;
   }
 
@@ -6646,13 +6880,14 @@ body.reduce-motion .score-status-pill.flag-crown-four-alert {
   }
 
   .legal-tab-btn,
-  .lobby-legal-btn {
+  .lobby-legal-btn,
+  .lobby-version-badge {
     min-height: 44px;
   }
 
   .rules-card,
-  .local-handoff-card,
-  .legal-card {
+  .legal-card,
+  .patch-notes-card {
     width: 100%;
     max-width: calc(100vw - 24px);
     max-height: 85dvh;

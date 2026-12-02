@@ -1361,6 +1361,20 @@
     onlineLeaveRoomBtn: document.getElementById('onlineLeaveRoomBtn'),
     onlineLobbyHint: document.getElementById('onlineLobbyHint'),
 
+    onlineWaitingOverlay: document.getElementById('onlineWaitingOverlay'),
+    waitingOverlayBadge: document.getElementById('waitingOverlayBadge'),
+    waitingOverlayTitle: document.getElementById('waitingOverlayTitle'),
+    waitingOverlayRoomCode: document.getElementById('waitingOverlayRoomCode'),
+    waitingOverlayRoomVis: document.getElementById('waitingOverlayRoomVis'),
+    waitingOverlayCount: document.getElementById('waitingOverlayCount'),
+    waitingOverlaySlot1: document.getElementById('waitingOverlaySlot1'),
+    waitingOverlaySlot2: document.getElementById('waitingOverlaySlot2'),
+    waitingOverlaySlot3: document.getElementById('waitingOverlaySlot3'),
+    waitingOverlayHint: document.getElementById('waitingOverlayHint'),
+    waitingOverlayCopyBtn: document.getElementById('waitingOverlayCopyBtn'),
+    waitingOverlayStartBtn: document.getElementById('waitingOverlayStartBtn'),
+    waitingOverlayLeaveBtn: document.getElementById('waitingOverlayLeaveBtn'),
+
     startLobbyOverlay: document.getElementById('startLobbyOverlay'),
     lobbyNicknameInput: document.getElementById('lobbyNicknameInput'),
     lobbyMapSelect: document.getElementById('lobbyMapSelect'),
@@ -1386,6 +1400,7 @@
     lobbyStatRate: document.getElementById('lobbyStatRate'),
     openTermsBtn: document.getElementById('openTermsBtn'),
     openPrivacyBtn: document.getElementById('openPrivacyBtn'),
+    lobbyVersionBadgeBtn: document.getElementById('lobbyVersionBadgeBtn'),
 
     legalModalOverlay: document.getElementById('legalModalOverlay'),
     legalModalTitle: document.getElementById('legalModalTitle'),
@@ -1395,14 +1410,14 @@
     legalBodyTerms: document.getElementById('legalBodyTerms'),
     legalBodyPrivacy: document.getElementById('legalBodyPrivacy'),
 
+    patchNotesOverlay: document.getElementById('patchNotesOverlay'),
+    patchNotesTitle: document.getElementById('patchNotesTitle'),
+    patchNotesSubtitle: document.getElementById('patchNotesSubtitle'),
+    patchNotesBody: document.getElementById('patchNotesBody'),
+    closePatchNotesBtn: document.getElementById('closePatchNotesBtn'),
+
     gameRulesOverlay: document.getElementById('gameRulesOverlay'),
     closeRulesBtn: document.getElementById('closeRulesBtn'),
-
-    localTurnHandoffOverlay: document.getElementById('localTurnHandoffOverlay'),
-    localHandoffStoneBadge: document.getElementById('localHandoffStoneBadge'),
-    localHandoffTitle: document.getElementById('localHandoffTitle'),
-    localHandoffDesc: document.getElementById('localHandoffDesc'),
-    localHandoffConfirmBtn: document.getElementById('localHandoffConfirmBtn'),
 
     heldItemCard: document.getElementById('heldItemCard'),
     heldItemSlot1: document.getElementById('heldItemSlot1'),
@@ -1761,10 +1776,6 @@
     startLobbyOpen: true,
     lobbyCreateIsPublic: true,
     prefilledRoomCode: '',
-    localHandoff: {
-      active: false,
-      nextPlayer: null
-    },
 
     online: {
       socket: null,
@@ -2009,9 +2020,6 @@
   function getViewerColor() {
     if (isOnlineMode()) {
       return state.online.myColor;
-    }
-    if (state.localHandoff && state.localHandoff.active) {
-      return null;
     }
     if (isAIMode()) {
       return state.humanOrder;
@@ -11755,7 +11763,6 @@
     if (
       game.gameOver ||
       state.startLobbyOpen ||
-      (!online && state.localHandoff && state.localHandoff.active) ||
       (!online && state.cardDraw && state.cardDraw.active)
     ) {
       if (state.turnTimerIntervalId !== null) {
@@ -11970,6 +11977,88 @@
           (r.phase === 'playing' || r.phase === 'finished')
         );
         dom.onlineRematchBtn.classList.toggle('hidden', !canShowRematch);
+      }
+    }
+
+    if (dom.returnLobbyBtn) {
+      const inOnlineRoom = Boolean(online && state.online.joined);
+      dom.returnLobbyBtn.classList.toggle('is-leave-room', inOnlineRoom);
+      dom.returnLobbyBtn.textContent = inOnlineRoom ? '🚪 방 나가기' : '🏠 로비';
+      dom.returnLobbyBtn.title = inOnlineRoom ? '현재 방을 나가고 로비로 돌아가기' : '첫 화면 로비로 돌아가기';
+    }
+
+    if (dom.onlineWaitingOverlay) {
+      const r = state.online.room;
+      const showWaitingOverlay = Boolean(
+        online &&
+        state.online.joined &&
+        !state.startLobbyOpen &&
+        (!r || r.phase === 'waiting')
+      );
+      dom.onlineWaitingOverlay.classList.toggle('hidden', !showWaitingOverlay);
+      if (showWaitingOverlay) {
+        const activeCode = (r && r.code) || state.online.roomCode || '';
+        const isVisPublic = r && r.isPublic !== undefined ? Boolean(r.isPublic) : Boolean(state.online.isPublic);
+        const humanCount = r ? (r.humanCount || 0) : 1;
+        const canStart = Boolean(state.online.isHost && humanCount >= 2);
+
+        if (dom.waitingOverlayBadge) {
+          dom.waitingOverlayBadge.textContent = humanCount >= 2
+            ? '✅ 대국 시작 가능!'
+            : '⏳ 플레이어 입장 대기 중...';
+          dom.waitingOverlayBadge.classList.toggle('is-ready', humanCount >= 2);
+        }
+        if (dom.waitingOverlayTitle) {
+          dom.waitingOverlayTitle.textContent = humanCount >= 2
+            ? (state.online.isHost ? '게임을 시작할 준비가 되었습니다!' : '방장의 게임 시작 대기 중')
+            : '플레이어 입장 대기 중';
+        }
+        if (dom.waitingOverlayCount) {
+          dom.waitingOverlayCount.textContent = `${humanCount} / 3명`;
+        }
+        if (dom.waitingOverlayRoomCode) {
+          dom.waitingOverlayRoomCode.textContent = activeCode ? `방 코드 · ${activeCode}` : '방 코드 · -----';
+        }
+        if (dom.waitingOverlayRoomVis) {
+          dom.waitingOverlayRoomVis.textContent = isVisPublic ? '🌐 공개방' : '🔒 비공개방';
+          dom.waitingOverlayRoomVis.classList.toggle('is-private', !isVisPublic);
+        }
+
+        const waitSlotEls = {
+          [BLACK]: dom.waitingOverlaySlot1,
+          [WHITE]: dom.waitingOverlaySlot2,
+          [BLUE]: dom.waitingOverlaySlot3
+        };
+        [BLACK, WHITE, BLUE].forEach((c) => {
+          const el = waitSlotEls[c];
+          if (!el) return;
+          const slot = r && r.slots ? r.slots[c] : null;
+          const chip = el.closest('.waiting-slot-chip');
+          if (slot) {
+            el.textContent = slot.color === state.online.myColor ? `${slot.nickname} (나)` : slot.nickname;
+            if (chip) chip.classList.add('is-filled');
+          } else {
+            el.textContent = '대기 중';
+            if (chip) chip.classList.remove('is-filled');
+          }
+        });
+
+        if (dom.waitingOverlayHint) {
+          if (humanCount >= 2) {
+            dom.waitingOverlayHint.textContent = state.online.isHost
+              ? (humanCount < 3 ? '지금 시작하면 빈 1자리는 AI 봇으로 채워집니다.' : '3명이 모두 모였습니다! 게임을 시작하세요.')
+              : '방장이 [게임 시작]을 누르면 돌 색·패시브 카드 뽑기가 시작됩니다.';
+          } else {
+            dom.waitingOverlayHint.textContent = '최소 2명 입장 시 시작할 수 있습니다. 초대 링크를 공유하거나 공개방 합류를 기다리세요.';
+          }
+        }
+        if (dom.waitingOverlayCopyBtn) {
+          dom.waitingOverlayCopyBtn.disabled = !activeCode;
+        }
+        if (dom.waitingOverlayStartBtn) {
+          dom.waitingOverlayStartBtn.classList.toggle('hidden', !state.online.isHost);
+          dom.waitingOverlayStartBtn.disabled = !canStart;
+        }
       }
     }
 
@@ -16168,19 +16257,6 @@
       }, 180);
     }
 
-    if (
-      state.mode === 'pvp3' &&
-      !state.startLobbyOpen &&
-      !result.gameOver &&
-      !result.awaitingItemTarget &&
-      !game.pendingItem &&
-      !game.pendingBonusPlacements &&
-      game.currentPlayer !== playerBeforeMove
-    ) {
-      showLocalTurnHandoff(game.currentPlayer);
-      return;
-    }
-
     updateUI();
     requestRender();
     scheduleAITurnIfNeeded();
@@ -17771,7 +17847,6 @@
     clearAITimer();
     stopTurnTimer();
     cancelLocalCardDraw();
-    if (typeof hideLocalTurnHandoff === 'function') hideLocalTurnHandoff(false);
 
     state.hoverCell = null;
     state.touchPreviewCell = null;
@@ -17860,7 +17935,6 @@
     state.turnToken += 1;
     clearAITimer();
     stopTurnTimer();
-    if (typeof hideLocalTurnHandoff === 'function') hideLocalTurnHandoff(false);
 
     if (game.gameOver) {
       if (state.lastScoredWinner) {
@@ -18475,11 +18549,16 @@
     });
   }
 
+  function emitStartOnlineGame() {
+    if (!isOnlineMode() || !state.online.socket || !state.online.isHost) return;
+    state.online.socket.emit('start_online_game');
+  }
+
   if (dom.onlineStartBtn) {
-    dom.onlineStartBtn.addEventListener('click', () => {
-      if (!isOnlineMode() || !state.online.socket || !state.online.isHost) return;
-      state.online.socket.emit('start_online_game');
-    });
+    dom.onlineStartBtn.addEventListener('click', () => emitStartOnlineGame());
+  }
+  if (dom.waitingOverlayStartBtn) {
+    dom.waitingOverlayStartBtn.addEventListener('click', () => emitStartOnlineGame());
   }
 
   if (dom.onlineRematchBtn) {
@@ -20301,6 +20380,11 @@
   document.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'Escape') {
+      if (dom.patchNotesOverlay && !dom.patchNotesOverlay.classList.contains('hidden')) {
+        e.preventDefault();
+        if (typeof closePatchNotesModal === 'function') closePatchNotesModal();
+        return;
+      }
       if (dom.legalModalOverlay && !dom.legalModalOverlay.classList.contains('hidden')) {
         e.preventDefault();
         if (typeof closeLegalModal === 'function') closeLegalModal();
@@ -20318,18 +20402,11 @@
       }
     }
 
-    if (state.localHandoff && state.localHandoff.active) {
-      if (e.key === 'Enter' || e.code === 'Space') {
-        e.preventDefault();
-        if (typeof hideLocalTurnHandoff === 'function') hideLocalTurnHandoff(true);
-      }
-      return;
-    }
-
     if (
       state.startLobbyOpen ||
       (dom.gameRulesOverlay && !dom.gameRulesOverlay.classList.contains('hidden')) ||
-      (dom.legalModalOverlay && !dom.legalModalOverlay.classList.contains('hidden'))
+      (dom.legalModalOverlay && !dom.legalModalOverlay.classList.contains('hidden')) ||
+      (dom.patchNotesOverlay && !dom.patchNotesOverlay.classList.contains('hidden'))
     ) {
       return;
     }
@@ -20773,43 +20850,6 @@
     }
   }
 
-  function showLocalTurnHandoff(nextPlayer) {
-    if (!dom.localTurnHandoffOverlay) return;
-    const targetColor = nextPlayer || game.currentPlayer || BLACK;
-    const pMeta = PLAYER_META[targetColor] || { name: '흑돌' };
-    state.localHandoff = { active: true, nextPlayer: targetColor };
-    stopTurnTimer();
-    if (dom.localHandoffStoneBadge) {
-      const cls = targetColor === BLACK ? 'stone-black' : (targetColor === WHITE ? 'stone-white' : 'stone-blue');
-      dom.localHandoffStoneBadge.className = `stone-badge ${cls}`;
-    }
-    if (dom.localHandoffTitle) {
-      dom.localHandoffTitle.textContent = `${pMeta.name} 차례입니다`;
-    }
-    if (dom.localHandoffDesc) {
-      dom.localHandoffDesc.textContent =
-        '기기를 다음 플레이어에게 넘겨주세요. 안개 숲 유령 분신·미믹 상자·투명 지뢰·보유 아이템이 안전하게 보호됩니다.';
-    }
-    dom.localTurnHandoffOverlay.classList.remove('hidden');
-    updateUI();
-    requestRender();
-  }
-
-  function hideLocalTurnHandoff(playTurnSfx = false) {
-    const wasActive = Boolean(state.localHandoff && state.localHandoff.active);
-    state.localHandoff = { active: false, nextPlayer: null };
-    if (dom.localTurnHandoffOverlay) {
-      dom.localTurnHandoffOverlay.classList.add('hidden');
-    }
-    if (wasActive) {
-      updateUI();
-      requestRender();
-      if (playTurnSfx && !game.gameOver) {
-        soundFX.playTurnStart();
-      }
-    }
-  }
-
   function openGameRules() {
     if (!dom.gameRulesOverlay) return;
     dom.gameRulesOverlay.classList.remove('hidden');
@@ -20933,7 +20973,6 @@
     clearAITimer();
     stopTurnTimer();
     cancelLocalCardDraw();
-    hideLocalTurnHandoff(false);
     hideGlobalItemBanner();
     hideReverseTurnOverlay();
     state.isWatchPaused = true;
@@ -21114,6 +21153,9 @@
   if (dom.onlineLeaveRoomBtn) {
     dom.onlineLeaveRoomBtn.addEventListener('click', () => openStartLobby());
   }
+  if (dom.waitingOverlayLeaveBtn) {
+    dom.waitingOverlayLeaveBtn.addEventListener('click', () => openStartLobby());
+  }
   // =========================================================================
   // Personal Stats (localStorage), Result Copy & Legal Modal
   // =========================================================================
@@ -21253,6 +21295,124 @@
     dom.legalModalOverlay.classList.add('hidden');
   }
 
+  async function fetchVersionData() {
+    if (typeof window.fetch !== 'function') return null;
+    const resp = await window.fetch('/version.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!resp || !resp.ok) {
+      throw new Error('Failed to load version.json');
+    }
+    return resp.json();
+  }
+
+  function renderPatchNotesContent(data) {
+    const versionText = data && typeof data.version === 'string' && data.version.trim()
+      ? data.version.trim()
+      : 'v1.0.0';
+    const updatedAt = data && typeof data.updatedAt === 'string' ? data.updatedAt.trim() : '';
+
+    if (dom.lobbyVersionBadgeBtn) {
+      dom.lobbyVersionBadgeBtn.textContent = versionText;
+    }
+    if (dom.patchNotesSubtitle) {
+      dom.patchNotesSubtitle.textContent = updatedAt
+        ? `현재 버전 ${versionText} · 최근 업데이트 ${updatedAt}`
+        : `현재 버전 ${versionText}`;
+    }
+    if (!dom.patchNotesBody) return;
+    dom.patchNotesBody.innerHTML = '';
+
+    const notes = data && Array.isArray(data.notes) ? data.notes : [];
+    if (notes.length === 0) {
+      const emptyEl = document.createElement('p');
+      emptyEl.className = 'patch-notes-empty';
+      emptyEl.textContent = '등록된 패치노트가 없습니다.';
+      dom.patchNotesBody.appendChild(emptyEl);
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < notes.length; i++) {
+      const note = notes[i];
+      if (!note || typeof note !== 'object') continue;
+
+      const entry = document.createElement('article');
+      entry.className = 'patch-note-entry';
+
+      const head = document.createElement('div');
+      head.className = 'patch-note-head';
+
+      const verBadge = document.createElement('span');
+      verBadge.className = 'patch-note-ver tabular-nums';
+      verBadge.textContent = typeof note.version === 'string' && note.version.trim()
+        ? note.version.trim()
+        : versionText;
+      head.appendChild(verBadge);
+
+      if (typeof note.date === 'string' && note.date.trim()) {
+        const dateEl = document.createElement('span');
+        dateEl.className = 'patch-note-date tabular-nums';
+        dateEl.textContent = note.date.trim();
+        head.appendChild(dateEl);
+      }
+
+      entry.appendChild(head);
+
+      const titleEl = document.createElement('h3');
+      titleEl.className = 'patch-note-title';
+      titleEl.textContent = typeof note.title === 'string' && note.title.trim()
+        ? note.title.trim()
+        : '업데이트 내역';
+      entry.appendChild(titleEl);
+
+      const changes = Array.isArray(note.changes) ? note.changes : [];
+      if (changes.length > 0) {
+        const ul = document.createElement('ul');
+        ul.className = 'patch-note-changes';
+        for (let j = 0; j < changes.length; j++) {
+          const itemText = String(changes[j] ?? '').trim();
+          if (!itemText) continue;
+          const li = document.createElement('li');
+          li.textContent = itemText;
+          ul.appendChild(li);
+        }
+        entry.appendChild(ul);
+      }
+
+      frag.appendChild(entry);
+    }
+    dom.patchNotesBody.appendChild(frag);
+  }
+
+  async function openPatchNotesModal() {
+    if (!dom.patchNotesOverlay) return;
+    if (dom.patchNotesBody) {
+      dom.patchNotesBody.innerHTML = '';
+      const loadingEl = document.createElement('p');
+      loadingEl.className = 'patch-notes-empty';
+      loadingEl.textContent = '패치노트를 불러오는 중...';
+      dom.patchNotesBody.appendChild(loadingEl);
+    }
+    dom.patchNotesOverlay.classList.remove('hidden');
+
+    try {
+      const data = await fetchVersionData();
+      renderPatchNotesContent(data);
+    } catch (_err) {
+      if (dom.patchNotesBody) {
+        dom.patchNotesBody.innerHTML = '';
+        const errEl = document.createElement('p');
+        errEl.className = 'patch-notes-empty is-error';
+        errEl.textContent = '패치노트를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.';
+        dom.patchNotesBody.appendChild(errEl);
+      }
+    }
+  }
+
+  function closePatchNotesModal() {
+    if (!dom.patchNotesOverlay) return;
+    dom.patchNotesOverlay.classList.add('hidden');
+  }
+
   if (dom.copyResultBtn) {
     dom.copyResultBtn.addEventListener('click', () => {
       const summaryText = buildMatchResultCopyText();
@@ -21283,19 +21443,35 @@
       if (e.target === dom.legalModalOverlay) closeLegalModal();
     });
   }
+  if (dom.lobbyVersionBadgeBtn) {
+    dom.lobbyVersionBadgeBtn.addEventListener('click', () => openPatchNotesModal());
+  }
+  if (dom.closePatchNotesBtn) {
+    dom.closePatchNotesBtn.addEventListener('click', () => closePatchNotesModal());
+  }
+  if (dom.patchNotesOverlay) {
+    dom.patchNotesOverlay.addEventListener('click', (e) => {
+      if (e.target === dom.patchNotesOverlay) closePatchNotesModal();
+    });
+  }
+
+  function copyCurrentRoomInviteLink() {
+    const code = (state.online.room && state.online.room.code) || state.online.roomCode || '';
+    if (!code) return;
+    const basePath = window.location.pathname === '/' ? '' : window.location.pathname;
+    const inviteUrl = `${window.location.origin}${basePath}?room=${code}`;
+    copyTextWithFallback(
+      inviteUrl,
+      () => showTransientNotice(`🔗 초대 링크 복사 완료! (${code})`),
+      () => showTransientNotice(`방 코드: ${code} (?room=${code})`)
+    );
+  }
 
   if (dom.onlineCopyInviteBtn) {
-    dom.onlineCopyInviteBtn.addEventListener('click', () => {
-      const code = (state.online.room && state.online.room.code) || state.online.roomCode || '';
-      if (!code) return;
-      const basePath = window.location.pathname === '/' ? '' : window.location.pathname;
-      const inviteUrl = `${window.location.origin}${basePath}?room=${code}`;
-      copyTextWithFallback(
-        inviteUrl,
-        () => showTransientNotice(`🔗 초대 링크 복사 완료! (${code})`),
-        () => showTransientNotice(`방 코드: ${code} (?room=${code})`)
-      );
-    });
+    dom.onlineCopyInviteBtn.addEventListener('click', () => copyCurrentRoomInviteLink());
+  }
+  if (dom.waitingOverlayCopyBtn) {
+    dom.waitingOverlayCopyBtn.addEventListener('click', () => copyCurrentRoomInviteLink());
   }
   if (dom.lobbyCodexBtn) {
     dom.lobbyCodexBtn.addEventListener('click', () => openItemCodex());
@@ -21310,9 +21486,6 @@
     dom.gameRulesOverlay.addEventListener('click', (e) => {
       if (e.target === dom.gameRulesOverlay) closeGameRules();
     });
-  }
-  if (dom.localHandoffConfirmBtn) {
-    dom.localHandoffConfirmBtn.addEventListener('click', () => hideLocalTurnHandoff(true));
   }
   if (dom.lobbyMapSelect) {
     dom.lobbyMapSelect.addEventListener('change', (e) => syncSharedMapFromLobby(e.target.value));
@@ -21401,6 +21574,14 @@
             flushPendingMatchStats();
           }
           syncMasterControlUI();
+        }
+      })
+      .catch(() => {});
+
+    fetchVersionData()
+      .then((verData) => {
+        if (verData && typeof verData.version === 'string' && verData.version.trim() && dom.lobbyVersionBadgeBtn) {
+          dom.lobbyVersionBadgeBtn.textContent = verData.version.trim();
         }
       })
       .catch(() => {});

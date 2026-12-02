@@ -195,7 +195,7 @@
           <div class="online-actions">
             <button id="onlineStartBtn" type="button" class="btn btn-primary btn-sm hidden">게임 시작</button>
             <button id="onlineRematchBtn" type="button" class="btn btn-secondary btn-sm hidden">재대국</button>
-            <button id="onlineLeaveRoomBtn" type="button" class="btn btn-ghost btn-sm">🚪 방 나가기</button>
+            <button id="onlineLeaveRoomBtn" type="button" class="btn btn-leave-room btn-sm">🚪 방 나가기</button>
           </div>
         </section>
 
@@ -459,6 +459,44 @@
               </div>
             </div>
 
+            <!-- 온라인 방 시작 전 블러 반투명 대기 오버레이 -->
+            <div id="onlineWaitingOverlay" class="online-waiting-overlay hidden" role="dialog" aria-modal="false" aria-labelledby="waitingOverlayTitle">
+              <div class="online-waiting-card">
+                <div class="waiting-overlay-top">
+                  <span id="waitingOverlayBadge" class="waiting-overlay-badge">⏳ 플레이어 입장 대기 중...</span>
+                  <span id="waitingOverlayCount" class="waiting-overlay-count tabular-nums">1 / 3명</span>
+                </div>
+                <h2 id="waitingOverlayTitle" class="waiting-overlay-title">플레이어 입장 대기 중</h2>
+                <div class="waiting-overlay-meta">
+                  <span id="waitingOverlayRoomCode" class="waiting-overlay-code tabular-nums">방 코드 · -----</span>
+                  <span id="waitingOverlayRoomVis" class="online-room-vis-badge">🌐 공개방</span>
+                </div>
+                <div class="waiting-overlay-slots">
+                  <div class="waiting-slot-chip">
+                    <span class="stone-dot stone-black"></span>
+                    <span class="waiting-slot-role">1번 (흑)</span>
+                    <strong id="waitingOverlaySlot1" class="waiting-slot-name">대기 중</strong>
+                  </div>
+                  <div class="waiting-slot-chip">
+                    <span class="stone-dot stone-white"></span>
+                    <span class="waiting-slot-role">2번 (백)</span>
+                    <strong id="waitingOverlaySlot2" class="waiting-slot-name">대기 중</strong>
+                  </div>
+                  <div class="waiting-slot-chip">
+                    <span class="stone-dot stone-blue"></span>
+                    <span class="waiting-slot-role">3번 (청)</span>
+                    <strong id="waitingOverlaySlot3" class="waiting-slot-name">대기 중</strong>
+                  </div>
+                </div>
+                <p id="waitingOverlayHint" class="waiting-overlay-hint">최소 2명 입장 시 호스트가 게임을 시작할 수 있습니다. (빈 자리는 AI 봇 충원)</p>
+                <div class="waiting-overlay-actions">
+                  <button id="waitingOverlayCopyBtn" type="button" class="btn btn-secondary btn-sm">🔗 초대 링크 복사</button>
+                  <button id="waitingOverlayStartBtn" type="button" class="btn btn-primary btn-sm hidden">▶ 게임 시작</button>
+                  <button id="waitingOverlayLeaveBtn" type="button" class="btn btn-leave-room btn-sm">🚪 방 나가기</button>
+                </div>
+              </div>
+            </div>
+
             <!-- 닉네임 입장 오버레이 (온라인 멀티 전용) -->
             <div id="nicknameOverlay" class="nickname-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="nicknameTitle">
               <div class="nickname-card">
@@ -670,19 +708,6 @@
     </div>
   </div>
 
-  <!-- 3인 로컬 대전 턴 전환 은닉 정보 보호 오버레이 -->
-  <div id="localTurnHandoffOverlay" class="local-handoff-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="localHandoffTitle">
-    <div class="local-handoff-card">
-      <div class="local-handoff-stone-wrap">
-        <span id="localHandoffStoneBadge" class="stone-badge stone-black" aria-hidden="true"></span>
-        <span class="local-handoff-tag">3인 로컬 · 기기 전달 확인</span>
-      </div>
-      <h2 id="localHandoffTitle" class="local-handoff-title">흑돌 차례입니다</h2>
-      <p id="localHandoffDesc" class="local-handoff-desc">기기를 다음 플레이어에게 넘겨주세요. 안개 숲 유령 분신·미믹 상자·투명 지뢰·보유 아이템이 안전하게 보호됩니다.</p>
-      <button id="localHandoffConfirmBtn" type="button" class="btn btn-primary local-handoff-confirm-btn">차례 시작</button>
-    </div>
-  </div>
-
   <!-- 첫 진입 3가지 모드 로비 화면 -->
   <div id="startLobbyOverlay" class="start-lobby-overlay" role="dialog" aria-modal="true" aria-labelledby="startLobbyTitle">
     <div class="start-lobby-shell">
@@ -774,13 +799,12 @@
               <p class="lobby-card-kicker">한 기기 패스 앤 플레이</p>
             </div>
           </div>
-          <p class="lobby-card-desc">한 기기에서 흑·백·청 3명이 순서대로 착수합니다. 턴이 넘어갈 때마다 확인 가림막이 떠서 안개 숲 유령 분신·미믹 상자 등 은닉 정보가 보호됩니다.</p>
+          <p class="lobby-card-desc">한 기기에서 흑·백·청 3명이 순서대로 착수합니다. 가족·친구와 한 화면에서 즉시 패스 앤 플레이 대국을 즐길 수 있습니다.</p>
           <div class="lobby-card-meta-tags">
             <span class="lobby-tag">흑 · 백 · 청 3인</span>
-            <span class="lobby-tag">은닉 정보 보호</span>
+            <span class="lobby-tag">20초 제한</span>
             <span class="lobby-tag">오프라인 가능</span>
           </div>
-          <div class="lobby-local-note">차례 전환 시 다음 플레이어 확인 오버레이가 자동 작동합니다.</div>
           <button id="lobbyPlayLocalBtn" type="button" class="btn btn-primary lobby-cta-btn">📱 로컬 대전 시작</button>
         </section>
 
@@ -845,6 +869,8 @@
             <button id="openTermsBtn" type="button" class="btn-link lobby-legal-btn">이용약관</button>
             <span class="lobby-footer-sep" aria-hidden="true">·</span>
             <button id="openPrivacyBtn" type="button" class="btn-link lobby-legal-btn">개인정보처리방침</button>
+            <span class="lobby-footer-sep" aria-hidden="true">·</span>
+            <button id="lobbyVersionBadgeBtn" type="button" class="lobby-version-badge tabular-nums" title="패치노트 보기">v1.0.0</button>
           </div>
         </div>
         <p class="lobby-footer-ai-notice">본 게임은 생성형 AI를 활용해 제작되어 일부 연출이나 조작이 다소 어색하거나 불편할 수 있습니다.</p>
@@ -882,6 +908,20 @@
           <li><strong>시행일 및 문의처:</strong> 시행일: 2026-12-02 · 개인정보 및 서비스 관련 문의: <a class="lobby-footer-link" href="mailto:ssamgu26@gmail.com">ssamgu26@gmail.com</a></li>
         </ul>
       </div>
+    </div>
+  </div>
+
+  <!-- 📋 버전 및 패치노트 모달 -->
+  <div id="patchNotesOverlay" class="patch-notes-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="patchNotesTitle">
+    <div class="patch-notes-card">
+      <div class="legal-header">
+        <div>
+          <h2 id="patchNotesTitle" class="legal-title">📋 패치노트</h2>
+          <p id="patchNotesSubtitle" class="legal-subtitle">현재 버전 v1.0.0</p>
+        </div>
+        <button id="closePatchNotesBtn" type="button" class="btn-codex-close" aria-label="패치노트 닫기">✕</button>
+      </div>
+      <div id="patchNotesBody" class="patch-notes-body" aria-live="polite"></div>
     </div>
   </div>
 
@@ -923,7 +963,7 @@
           <h3>🎮 3가지 대전 모드</h3>
           <ul>
             <li><strong>① 3인 AI 대전:</strong> 대기 없이 AI 2명과 20초 제한 실전 규칙 그대로 즉시 대국합니다.</li>
-            <li><strong>② 3인 로컬 대전:</strong> 한 기기에서 3명이 돌아가며 두며, 턴 전환 확인 가림막으로 은닉 정보를 보호합니다.</li>
+            <li><strong>② 3인 로컬 대전:</strong> 한 기기에서 흑·백·청 3명이 순서대로 돌아가며 오프라인 패스 앤 플레이로 대국합니다.</li>
             <li><strong>③ 3인 온라인 대전:</strong> 5자리 방 코드/초대 링크로 친구와 모이거나 공개방 목록·빠른 참가로 대국합니다.</li>
           </ul>
         </section>
