@@ -1,0 +1,1071 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>오목 · OMOK (3인 / 2인 대전)</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="top-bar">
+      <div class="brand-group">
+        <div class="brand-stones" aria-hidden="true">
+          <span class="stone-dot stone-black"></span>
+          <span class="stone-dot stone-white"></span>
+          <span class="stone-dot stone-blue"></span>
+        </div>
+        <div>
+          <h1 class="app-title">오목 · OMOK</h1>
+          <p class="app-subtitle">3인 / 2인 온라인 · 로컬 · AI 대전</p>
+        </div>
+      </div>
+
+      <!-- 상단 공용 알림 토스트 (데스크톱 헤더 중앙 인라인 슬롯 / 모바일 상단 플로팅) -->
+      <div id="globalItemBanner" class="global-item-banner hidden" role="status" aria-live="polite">
+        <button id="closeGlobalBannerBtn" type="button" class="banner-close-btn" aria-label="알림 닫기" title="닫기">✕</button>
+        <div class="global-item-top">
+          <span id="globalItemPlayerBadge" class="stone-badge stone-black" aria-hidden="true"></span>
+          <span id="globalItemIcon" class="global-item-icon" aria-hidden="true">🎁</span>
+          <strong id="globalItemTitle" class="global-item-title">아이템 알림!</strong>
+        </div>
+        <p id="globalItemSummary" class="global-item-summary">핵심 효과 요약</p>
+        <div class="global-banner-timer">
+          <div id="globalBannerGauge" class="global-banner-gauge"></div>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <span id="boardMetaBadge" class="meta-badge">AI 관전 · 15×15</span>
+        <button id="returnLobbyBtn" type="button" class="btn btn-secondary btn-lobby-return" title="첫 화면 로비로 돌아가기">🏠 로비</button>
+        <button id="mobileSoundQuickBtn" type="button" class="btn btn-secondary btn-mobile-header mobile-only-inline" title="효과음 켜기/끄기" aria-pressed="true">🔊 효과음</button>
+        <button id="mobileCodexQuickBtn" type="button" class="btn btn-secondary btn-mobile-header mobile-only-inline" title="56종 아이템 도감 열기">📖 도감</button>
+        <button id="masterControlBtn" type="button" class="btn btn-secondary btn-master hidden" title="마스터 컨트롤 (테스트 모드: 전적 미기록 · 무제한 시간 · 아이템 즉시 사용)">🛠️ 마스터</button>
+        <button id="bgmQuickBtn" type="button" class="btn btn-secondary btn-bgm" title="배경음악 켜기/끄기">🎵 BGM</button>
+        <button id="undoBtn" type="button" class="btn btn-secondary" title="단축키: Z">
+          무르기 <kbd>Z</kbd>
+        </button>
+        <button id="newGameBtn" type="button" class="btn btn-primary" title="단축키: R">
+          새 게임 <kbd>R</kbd>
+        </button>
+      </div>
+    </header>
+
+    <main class="main-layout">
+      <!-- 좌측 칼럼: 상태 · 페이즈 · 20초 타이머 · 2칸 인벤토리 · 대기실 · 점수판 · 설정 -->
+      <aside class="left-panel side-panel" aria-label="대국 상태 및 조작">
+        <!-- 1. 현재 상태 · 페이즈 · 20초 슬림 프로그레스 타이머 -->
+        <section id="statusCard" class="panel-card status-card">
+          <div class="status-meta-bar">
+            <span id="phaseBadge" class="phase-badge phase-1">1페이즈: 초반 포석</span>
+            <span id="moveCountBadge" class="move-badge tabular-nums">0수</span>
+          </div>
+
+          <div class="status-header">
+            <div class="status-turn-info">
+              <span id="turnStoneBadge" class="stone-badge stone-black" aria-hidden="true"></span>
+              <div>
+                <div class="status-title-row">
+                  <div id="turnStatusText" class="status-title">흑돌 차례</div>
+                  <span id="myTurnStatusTag" class="my-turn-status-tag hidden">MY TURN</span>
+                </div>
+                <div id="turnSubText" class="status-sub">AI가 수를 계산하고 있습니다...</div>
+              </div>
+            </div>
+          </div>
+
+          <div id="turnTimerBox" class="turn-timer-box" aria-label="20초 턴 제한 타이머">
+            <div class="turn-timer-meta">
+              <span id="turnTimerLabel" class="turn-timer-label">제한 시간</span>
+              <span id="turnTimerText" class="turn-timer-text tabular-nums">20.0s</span>
+            </div>
+            <div class="turn-timer-track">
+              <div id="turnTimerFill" class="turn-timer-fill is-safe" style="width: 100%"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 1.5 진행 순서 삼각형 순환도 (3인 대전 전용) -->
+        <section id="turnOrderCard" class="panel-card turn-order-card" aria-label="진행 순서 순환도">
+          <div class="card-header">
+            <h2 class="card-title">진행 순서</h2>
+            <span id="turnCycleDirBadge" class="turn-cycle-dir-badge is-forward">시계 방향 ↻</span>
+          </div>
+          <svg id="turnCycleSvg" class="turn-cycle-svg" viewBox="0 0 220 116" role="img" aria-label="3인 착수 순서 순환도">
+            <defs>
+              <marker id="cycleArrowMuted" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="8" refX="7" refY="4" orient="auto">
+                <path d="M 0 1 L 8 4 L 0 7 Z" fill="#B5AFA3" />
+              </marker>
+              <marker id="cycleArrowForward" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="9" refX="8" refY="4.5" orient="auto">
+                <path d="M 0 1 L 9 4.5 L 0 8 Z" fill="#2B6CB0" />
+              </marker>
+              <marker id="cycleArrowReverse" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="9" refX="8" refY="4.5" orient="auto">
+                <path d="M 0 1 L 9 4.5 L 0 8 Z" fill="#C96A1B" />
+              </marker>
+            </defs>
+
+            <text id="turnCycleCenterIcon" class="cycle-center-icon" x="110" y="69" text-anchor="middle">↻</text>
+
+            <g id="cycleArrowsForward">
+              <path id="cycleArrowF12" class="cycle-arrow" d="M 125 36 Q 152 48 163 75" marker-end="url(#cycleArrowMuted)" />
+              <path id="cycleArrowF23" class="cycle-arrow" d="M 154 93 Q 110 103 66 93" marker-end="url(#cycleArrowMuted)" />
+              <path id="cycleArrowF31" class="cycle-arrow" d="M 57 75 Q 68 48 95 36" marker-end="url(#cycleArrowMuted)" />
+            </g>
+
+            <g id="cycleArrowsReverse" class="hidden">
+              <path id="cycleArrowR13" class="cycle-arrow" d="M 95 36 Q 68 48 57 75" marker-end="url(#cycleArrowMuted)" />
+              <path id="cycleArrowR32" class="cycle-arrow" d="M 66 93 Q 110 103 154 93" marker-end="url(#cycleArrowMuted)" />
+              <path id="cycleArrowR21" class="cycle-arrow" d="M 163 75 Q 152 48 125 36" marker-end="url(#cycleArrowMuted)" />
+            </g>
+
+            <g id="cycleNode1" class="cycle-node is-active">
+              <circle class="cycle-active-ring" cx="110" cy="24" r="20" />
+              <circle class="cycle-stone cycle-stone-black" cx="110" cy="24" r="15.5" />
+              <text class="cycle-stone-label label-light" x="110" y="25">흑</text>
+              <text id="cycleRole1" class="cycle-role-tag" x="140" y="18"></text>
+            </g>
+
+            <g id="cycleNode2" class="cycle-node">
+              <circle class="cycle-active-ring" cx="176" cy="90" r="20" />
+              <circle class="cycle-stone cycle-stone-white" cx="176" cy="90" r="15.5" />
+              <text class="cycle-stone-label label-dark" x="176" y="91">백</text>
+              <text id="cycleRole2" class="cycle-role-tag" x="206" y="90"></text>
+            </g>
+
+            <g id="cycleNode3" class="cycle-node">
+              <circle class="cycle-active-ring" cx="44" cy="90" r="20" />
+              <circle class="cycle-stone cycle-stone-blue" cx="44" cy="90" r="15.5" />
+              <text class="cycle-stone-label label-light" x="44" y="91">청</text>
+              <text id="cycleRole3" class="cycle-role-tag" x="14" y="90"></text>
+            </g>
+          </svg>
+        </section>
+
+        <!-- 2. 온라인 대기 / 로비 카드 (online3 전용) -->
+        <section id="onlineLobbyCard" class="panel-card online-card hidden">
+          <div class="card-header">
+            <h2 class="card-title">온라인 대기실</h2>
+            <span id="onlineConnBadge" class="role-tag">연결 대기</span>
+          </div>
+          <div class="online-room-code-bar">
+            <div class="online-room-code-meta">
+              <span id="onlineRoomCodeBadge" class="online-room-code-badge tabular-nums">방 코드 · -----</span>
+              <span id="onlineRoomVisBadge" class="online-room-vis-badge">공개</span>
+            </div>
+            <button id="onlineCopyInviteBtn" type="button" class="btn btn-ghost btn-xs" title="초대 링크(?room=코드) 복사">🔗 초대 복사</button>
+          </div>
+          <div class="online-slots">
+            <div class="online-slot-row">
+              <span class="stone-dot stone-black"></span>
+              <span class="online-slot-color">1번 (흑)</span>
+              <span id="onlineSlot1" class="online-slot-name">빈 자리</span>
+            </div>
+            <div class="online-slot-row">
+              <span class="stone-dot stone-white"></span>
+              <span class="online-slot-color">2번 (백)</span>
+              <span id="onlineSlot2" class="online-slot-name">빈 자리</span>
+            </div>
+            <div class="online-slot-row">
+              <span class="stone-dot stone-blue"></span>
+              <span class="online-slot-color">3번 (청)</span>
+              <span id="onlineSlot3" class="online-slot-name">빈 자리</span>
+            </div>
+          </div>
+          <div class="online-meta-row">
+            <span id="onlineSpectatorCount" class="hint-text tabular-nums">관전자 0명</span>
+            <span id="onlineLobbyHint" class="hint-text">호스트 대기 중</span>
+          </div>
+          <label class="online-map-row" for="onlineMapSelect">
+            <span class="setting-label">🗺️ 전장 맵</span>
+            <select id="onlineMapSelect" class="setting-select">
+              <option value="random" selected>🎲 무작위 맵 (기본값)</option>
+              <option value="none">🪵 기본 맵 (효과 없음)</option>
+              <option value="lightning_plain">⚡ 번개 평원</option>
+              <option value="gale_canyon">💨 강풍 협곡</option>
+              <option value="fog_forest">🌫️ 안개 숲</option>
+              <option value="lava_zone">🌋 용암 지대</option>
+              <option value="treasure_vault">✨ 보물 창고</option>
+            </select>
+          </label>
+          <label class="online-trait-row" for="onlineTraitToggle">
+            <span class="setting-label">🃏 시작 패시브 특성</span>
+            <input id="onlineTraitToggle" type="checkbox" class="toggle-input" checked />
+          </label>
+          <div class="online-actions">
+            <button id="onlineStartBtn" type="button" class="btn btn-primary btn-sm hidden">게임 시작</button>
+            <button id="onlineRematchBtn" type="button" class="btn btn-secondary btn-sm hidden">재대국</button>
+            <button id="onlineLeaveRoomBtn" type="button" class="btn btn-ghost btn-sm">🚪 방 나가기</button>
+          </div>
+        </section>
+
+        <!-- 4. 전적판 -->
+        <section id="scoreboard" class="panel-card scoreboard-card">
+          <div class="card-header">
+            <h2 class="card-title">전적판</h2>
+            <button id="resetScoreBtn" type="button" class="btn-link">초기화</button>
+          </div>
+          <div id="scoreboardGrid" class="scoreboard-grid">
+            <div id="scoreCardBlack" class="score-tile is-active" data-player="1">
+              <div class="score-tile-main">
+                <div class="score-tile-head">
+                  <span class="stone-dot stone-black"></span>
+                  <span class="score-name">흑</span>
+                  <span id="roleBlack" class="role-tag">AI 1</span>
+                </div>
+                <div id="scoreBlack" class="score-value tabular-nums">0</div>
+              </div>
+              <span id="traitBadgeBlack" class="score-trait-badge hidden" data-player="1" tabindex="0" role="note" aria-label="흑돌 패시브 특성"></span>
+              <div id="statusFlagsBlack" class="score-status-flags hidden" aria-live="polite"></div>
+              <div id="scoreBubbleBlack" class="score-chat-bubble hidden" aria-live="polite"></div>
+            </div>
+            <div id="scoreCardWhite" class="score-tile" data-player="2">
+              <div class="score-tile-main">
+                <div class="score-tile-head">
+                  <span class="stone-dot stone-white"></span>
+                  <span class="score-name">백</span>
+                  <span id="roleWhite" class="role-tag">AI 2</span>
+                </div>
+                <div id="scoreWhite" class="score-value tabular-nums">0</div>
+              </div>
+              <span id="traitBadgeWhite" class="score-trait-badge hidden" data-player="2" tabindex="0" role="note" aria-label="백돌 패시브 특성"></span>
+              <div id="statusFlagsWhite" class="score-status-flags hidden" aria-live="polite"></div>
+              <div id="scoreBubbleWhite" class="score-chat-bubble hidden" aria-live="polite"></div>
+            </div>
+            <div id="scoreCardBlue" class="score-tile" data-player="3">
+              <div class="score-tile-main">
+                <div class="score-tile-head">
+                  <span class="stone-dot stone-blue"></span>
+                  <span class="score-name">청</span>
+                  <span id="roleBlue" class="role-tag">AI 3</span>
+                </div>
+                <div id="scoreBlue" class="score-value tabular-nums">0</div>
+              </div>
+              <span id="traitBadgeBlue" class="score-trait-badge hidden" data-player="3" tabindex="0" role="note" aria-label="청돌 패시브 특성"></span>
+              <div id="statusFlagsBlue" class="score-status-flags hidden" aria-live="polite"></div>
+              <div id="scoreBubbleBlue" class="score-chat-bubble hidden" aria-live="polite"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5. 관전 제어 (AI 관전 모드 전용) -->
+        <section id="watchControls" class="panel-card watch-card">
+          <div class="card-header">
+            <h2 class="card-title">관전 제어</h2>
+            <span class="hint-text">Space 일시정지</span>
+          </div>
+          <div class="watch-actions">
+            <button id="pauseWatchBtn" type="button" class="btn btn-secondary">일시정지</button>
+            <button id="stepWatchBtn" type="button" class="btn btn-ghost">한 수 진행</button>
+          </div>
+        </section>
+
+        <!-- 6. 접이식 게임 설정 패널 -->
+        <details id="settingsAccordion" class="panel-card settings-card">
+          <summary class="card-header settings-summary">
+            <h2 class="card-title">게임 설정</h2>
+            <span class="hint-text">접기/펼치기 ▾</span>
+          </summary>
+
+          <div class="settings-list">
+            <label class="setting-row" for="modeSelect">
+              <span class="setting-label">게임 모드</span>
+              <select id="modeSelect" class="setting-select">
+                <option value="online3">온라인 멀티 (3인)</option>
+                <option value="ai3_watch" selected>AI 관전 (3인)</option>
+                <option value="ai3">3인 AI 대전</option>
+                <option value="pvp3">3인 로컬 대전</option>
+                <option value="ai">2인 AI 대전</option>
+                <option value="pvp">2인 로컬 대전</option>
+              </select>
+            </label>
+
+            <label id="mapSelectRow" class="setting-row" for="mapSelect">
+              <span class="setting-label">🗺️ 전장 맵</span>
+              <select id="mapSelect" class="setting-select">
+                <option value="random" selected>🎲 무작위 맵 (기본값)</option>
+                <option value="none">🪵 기본 맵 (효과 없음)</option>
+                <option value="lightning_plain">⚡ 번개 평원</option>
+                <option value="gale_canyon">💨 강풍 협곡</option>
+                <option value="fog_forest">🌫️ 안개 숲</option>
+                <option value="lava_zone">🌋 용암 지대</option>
+                <option value="treasure_vault">✨ 보물 창고</option>
+              </select>
+            </label>
+
+            <label id="playerOrderRow" class="setting-row hidden" for="playerOrderSelect">
+              <span class="setting-label">내 순번</span>
+              <select id="playerOrderSelect" class="setting-select">
+                <option value="1" selected>1번 (흑돌 · 선공)</option>
+                <option value="2">2번 (백돌)</option>
+                <option id="playerOrderOpt3" value="3">3번 (청돌)</option>
+              </select>
+            </label>
+
+            <label id="difficultyRow" class="setting-row" for="difficultySelect">
+              <span class="setting-label">AI 난이도</span>
+              <select id="difficultySelect" class="setting-select">
+                <option value="easy">쉬움</option>
+                <option value="medium" selected>보통</option>
+                <option value="hard">어려움</option>
+              </select>
+            </label>
+
+            <label id="speedRow" class="setting-row" for="speedSelect">
+              <span class="setting-label">AI 착수 속도</span>
+              <select id="speedSelect" class="setting-select">
+                <option value="1100">천천히 (1.1초)</option>
+                <option value="700" selected>보통 (0.7초)</option>
+                <option value="350">빠르게 (0.35초)</option>
+              </select>
+            </label>
+
+            <div class="setting-divider"></div>
+
+            <label id="balanceRow" class="toggle-row" for="balanceToggle">
+              <span class="toggle-info">
+                <span class="setting-label">3인 특수 규칙</span>
+                <span class="toggle-desc">15×15 · 12턴 구역 축소 · 6턴 봉인 · 별/변화 돌 · 2칸 슬롯 아이템 56종</span>
+              </span>
+              <input id="balanceToggle" type="checkbox" class="toggle-input" checked />
+            </label>
+
+            <label id="traitModeRow" class="toggle-row" for="traitModeToggle">
+              <span class="toggle-info">
+                <span class="setting-label">🃏 시작 패시브 특성</span>
+                <span class="toggle-desc">카드 뽑기 시 9종 중 중복 없는 상시 패시브 3종 동시 추첨</span>
+              </span>
+              <input id="traitModeToggle" type="checkbox" class="toggle-input" checked />
+            </label>
+
+            <label id="renjuRow" class="toggle-row hidden" for="renjuToggle">
+              <span class="toggle-info">
+                <span class="setting-label">렌주 룰 (2인 전용)</span>
+                <span class="toggle-desc">흑돌 3-3 · 4-4 · 6목 이상 금수</span>
+              </span>
+              <input id="renjuToggle" type="checkbox" class="toggle-input" />
+            </label>
+
+            <label class="toggle-row" for="moveNumberToggle">
+              <span class="toggle-info">
+                <span class="setting-label">착수 번호 표시</span>
+                <span class="toggle-desc">돌 위에 수순 번호 표기</span>
+              </span>
+              <input id="moveNumberToggle" type="checkbox" class="toggle-input" />
+            </label>
+
+            <label class="toggle-row" for="soundToggle">
+              <span class="toggle-info">
+                <span class="setting-label">효과음</span>
+                <span class="toggle-desc">착수 · 아이템 · 타이머 사운드</span>
+              </span>
+              <input id="soundToggle" type="checkbox" class="toggle-input" checked />
+            </label>
+
+            <label class="toggle-row" for="bgmToggle">
+              <span class="toggle-info">
+                <span class="setting-label">배경음악 (BGM)</span>
+                <span class="toggle-desc">자기장 축소 단계에 따라 점점 긴박해지는 배경음악</span>
+              </span>
+              <input id="bgmToggle" type="checkbox" class="toggle-input" checked />
+            </label>
+
+            <label class="toggle-row" for="reduceMotionToggle">
+              <span class="toggle-info">
+                <span class="setting-label">화면 흔들림 / 강한 배경 연출 끄기</span>
+                <span class="toggle-desc">진동과 배경 플래시를 끄고 아이콘·잔여 표시만 출력</span>
+              </span>
+              <input id="reduceMotionToggle" type="checkbox" class="toggle-input" />
+            </label>
+          </div>
+        </details>
+      </aside>
+
+      <!-- 중앙 전장 영역: 한줄 상태 HUD + 개인 경고 + 아이템 사용 프롬프트 + 15x15 오목판 -->
+      <section class="board-stage" aria-label="오목판">
+        <div id="balanceHud" class="balance-hud hidden" role="region" aria-label="특수 규칙 상태">
+          <span id="hudMapBadge" class="hud-badge hud-badge-map hidden">🗺️ 기본 맵</span>
+          <span id="hudMapCountdown" class="hud-badge hud-badge-map-timer hidden tabular-nums">맵 효과 6턴</span>
+          <span id="hudSafeZone" class="hud-badge tabular-nums">남은 구역 15×15</span>
+          <span id="hudShrinkCountdown" class="hud-badge tabular-nums">축소까지 12턴</span>
+          <span id="hudShrinkCount" class="hud-badge tabular-nums">축소 0회</span>
+          <span id="hudTurnDir" class="hud-badge">순방향 ↻</span>
+          <span id="hudTurnOrder" class="hud-badge">흑 → 백 → 청</span>
+          <span id="hudJokerBadge" class="hud-badge hud-badge-joker hidden tabular-nums">★ 공용 별돌 0개</span>
+          <span id="hudMutantBadge" class="hud-badge hud-badge-mutant hidden tabular-nums">↻ 색변화 돌 0개</span>
+        </div>
+
+        <!-- viewerColor 개인 전용 경고 배너 (강제착수 전용) -->
+        <div id="personalAlertBanner" class="personal-alert-banner hidden" role="alert" aria-live="assertive">
+          <span id="personalAlertIcon" class="personal-alert-icon" aria-hidden="true">⚠️</span>
+          <span id="personalAlertText" class="personal-alert-text">경고 내용</span>
+        </div>
+
+        <!-- 아이템 사용 대상 선택 & 취소 프롬프트 (보드 바로 위) -->
+        <div id="itemPromptBanner" class="item-prompt-banner hidden" role="status" aria-live="polite">
+          <span id="itemPromptIcon" class="item-prompt-icon" aria-hidden="true">🎯</span>
+          <div class="item-prompt-text">
+            <strong id="itemPromptTitle">아이템 사용</strong>
+            <span id="itemPromptDesc">대상 칸을 선택하세요.</span>
+            <div id="itemPromptActions" class="item-prompt-actions hidden"></div>
+          </div>
+          <button id="cancelItemBtn" type="button" class="btn btn-cancel-item hidden">✕ 사용 취소 (ESC)</button>
+        </div>
+
+        <div class="board-viewport">
+          <div id="boardFrame" class="board-frame">
+            <div id="myTurnTab" class="my-turn-tab hidden" aria-live="polite">
+              <span id="myTurnTabDot" class="my-turn-tab-dot stone-dot stone-black" aria-hidden="true"></span>
+              <span id="myTurnTabText">⚡ 내 차례!</span>
+            </div>
+            <canvas id="omokCanvas"></canvas>
+
+            <!-- 보드 중앙 강조 팝업 (37종 선별 아이템 발동 알림 · 5초 표시 · 닫기 버튼 클릭 가능) -->
+            <div id="boardCenterPopup" class="board-center-popup hidden" role="status" aria-live="polite" aria-atomic="true">
+              <button id="closeBoardCenterPopupBtn" type="button" class="board-center-popup-close" aria-label="중앙 팝업 닫기" title="닫기">✕</button>
+              <strong id="boardCenterPopupTitle" class="board-center-popup-title"></strong>
+              <span id="boardCenterPopupSubtitle" class="board-center-popup-subtitle"></span>
+            </div>
+
+            <!-- 순수 선택형 아이템 보드 중앙 모달 (삼색 윤회 · 아이템 뺏기 등) -->
+            <div id="itemChoiceOverlay" class="item-choice-overlay hidden" role="dialog" aria-modal="false" aria-labelledby="itemChoiceTitle">
+              <div id="itemChoiceCard" class="item-choice-card">
+                <div class="item-choice-header">
+                  <span id="itemChoiceIcon" class="item-choice-icon" aria-hidden="true">☯️</span>
+                  <div class="item-choice-title-wrap">
+                    <strong id="itemChoiceTitle" class="item-choice-title">아이템 선택</strong>
+                    <p id="itemChoiceDesc" class="item-choice-desc">원하는 옵션을 선택하세요.</p>
+                  </div>
+                </div>
+                <div id="itemChoiceOptions" class="item-choice-options"></div>
+                <div class="item-choice-footer">
+                  <button id="cancelChoiceItemBtn" type="button" class="btn btn-cancel-item btn-sm">✕ 사용 취소 (ESC)</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 선공 · 돌 색 · 패시브 특성 결정 카드 뽑기 오버레이 -->
+            <div id="cardDrawOverlay" class="card-draw-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="cardDrawTitle">
+              <div class="card-draw-modal">
+                <div id="cardDrawBadge" class="card-draw-badge">🃏 선공 · 패시브 특성 결정</div>
+                <h2 id="cardDrawTitle" class="card-draw-title">카드를 뽑아 돌 색을 정하세요!</h2>
+                <p id="cardDrawSubtitle" class="card-draw-subtitle">공격 순서는 흑 → 백 → 청 순서로 진행됩니다.</p>
+                <div id="cardDrawRoster" class="card-draw-roster"></div>
+                <div id="cardDrawCards" class="card-draw-cards"></div>
+                <div class="card-draw-footer">
+                  <span id="cardDrawHint" class="card-draw-hint">원하는 카드 1장을 클릭하세요</span>
+                  <button id="cardDrawSkipBtn" type="button" class="btn btn-primary btn-xs hidden">⚡ 바로 시작</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 닉네임 입장 오버레이 (온라인 멀티 전용) -->
+            <div id="nicknameOverlay" class="nickname-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="nicknameTitle">
+              <div class="nickname-card">
+                <h2 id="nicknameTitle" class="nickname-title">온라인 오목방 입장</h2>
+                <p class="nickname-desc">닉네임을 입력하면 접속 순서대로 흑 → 백 → 청 자리에 배정됩니다.</p>
+                <form id="nicknameForm" class="nickname-form">
+                  <input id="nicknameInput" type="text" class="nickname-input" maxlength="10" placeholder="닉네임 (최대 10자)" autocomplete="off" />
+                  <button id="joinGameBtn" type="submit" class="btn btn-primary">입장</button>
+                </form>
+                <p id="joinErrorText" class="join-error-text hidden"></p>
+                <div class="nickname-rules-box" aria-label="3인 오목 특수 규칙 요약">
+                  <div class="nickname-rules-title">3인 오목 규칙 한눈에 보기</div>
+                  <ul class="nickname-rules-list">
+                    <li><strong>🧲 구역 축소 &amp; 회전</strong>: 15×15 판에서 12턴마다 1면씩 줄어들고 중앙 3×3이 90° 회전하며 오래된 돌 2개씩 사라집니다.</li>
+                    <li><strong>★ 공용 별돌 &amp; 색변화 돌</strong>: 1·3·5·7회차 축소에 별돌(★), 18턴마다 색 바뀌는 돌(↻)이 나옵니다.</li>
+                    <li><strong>⚠️ 무경고 심리전 &amp; 20초 제한</strong>: 5목·쌍4 즉시 승리! 4목 힌트·감점 없이 수읽기로 방어하며, 20초 초과 시 AI가 1수 대신 둡니다.</li>
+                    <li><strong>🎁 아이템 2칸 슬롯 &amp; 56종(?)</strong>: 일반 + 오버클럭 슬롯에 보관했다가 직접 발동! (오버클럭 5턴 강화 / 10턴 과부하 변이 · 15턴 신화 5종 해금 · 맵 전용 10종)</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+
+            <div id="resultBanner" class="result-banner hidden" role="status" aria-live="polite">
+              <div class="result-banner-body">
+                <span id="resultStoneBadge" class="stone-badge stone-black" aria-hidden="true"></span>
+                <div class="result-text-group">
+                  <strong id="resultTitle" class="result-title">흑돌 승리!</strong>
+                  <span id="resultSubtitle" class="result-subtitle">5목 완성</span>
+                </div>
+              </div>
+              <div class="result-banner-actions">
+                <button id="copyResultBtn" type="button" class="btn btn-secondary btn-sm">📋 결과 복사</button>
+                <button id="playAgainBtn" type="button" class="btn btn-primary btn-sm">다시 하기</button>
+                <button id="closeBannerBtn" type="button" class="btn btn-ghost btn-sm">닫기</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 모바일 하단 엄지 조작 정보/확정 바 (min-width: 901px 이상 데스크톱에서는 숨김) -->
+        <div id="mobileActionInfoBar" class="mobile-action-info-bar hidden" role="region" aria-label="모바일 터치 및 아이템 안내" aria-live="polite"></div>
+      </section>
+
+      <!-- 우측 칼럼: 보관 인벤토리(상단 가변 영역) + 접이식 실시간 대국 기록(하단 절반) -->
+      <aside class="right-panel" aria-label="보관 인벤토리 및 대국 기록">
+        <!-- 1. 2칸 인벤토리 (일반 슬롯 + 오버클럭 숙성 슬롯 + 상세 정보/전장 현황) -->
+        <section id="heldItemCard" class="panel-card held-card hidden" aria-label="보관 아이템">
+          <div class="card-header">
+            <h2 class="card-title">보관 인벤토리</h2>
+            <span class="hint-text">보유 현황 · 내 차례 사용</span>
+          </div>
+          <div class="held-item-grid">
+            <div class="held-slot-pill">
+              <span class="stone-dot stone-black"></span>
+              <span id="heldItemSlot1" class="held-slot-val">없음</span>
+            </div>
+            <div class="held-slot-pill">
+              <span class="stone-dot stone-white"></span>
+              <span id="heldItemSlot2" class="held-slot-val">없음</span>
+            </div>
+            <div class="held-slot-pill">
+              <span class="stone-dot stone-blue"></span>
+              <span id="heldItemSlot3" class="held-slot-val">없음</span>
+            </div>
+          </div>
+
+          <div class="inventory-slots-stack">
+            <div id="myHeldItemBox" class="my-held-box">
+              <span id="myHeldItemIcon" class="my-held-icon" aria-hidden="true">🎒</span>
+              <div class="my-held-text">
+                <div class="my-held-head-row">
+                  <span class="slot-kind-label">[일반 슬롯]</span>
+                  <div class="slot-tag-group">
+                    <span id="myHeldCategoryTag" class="cat-badge hidden">분류</span>
+                    <span id="myHeldMapBadge" class="item-map-badge hidden">맵 전용</span>
+                    <span id="myHeldTierTag" class="item-tier-tag hidden">일반</span>
+                  </div>
+                </div>
+                <strong id="myHeldItemName" class="my-held-name">보관 중인 아이템 없음</strong>
+                <span id="myHeldItemDesc" class="my-held-desc">판 위의 ? 칸에 두면 1개 보관됩니다.</span>
+                <span id="myHeldExtraInfo" class="slot-extra-info">? 상자를 먹으면 일반 → 오버클럭 순으로 보관됩니다.</span>
+              </div>
+              <div class="slot-action-col">
+                <button id="useHeldItemBtn" type="button" class="btn btn-primary btn-sm" disabled>사용</button>
+                <button id="toOverclockBtn" type="button" class="btn btn-overclock-transfer btn-xs hidden" title="오버클럭 슬롯으로 투입 (반출 불가 · 5턴 후 강화)">⚡ 숙성</button>
+              </div>
+            </div>
+
+            <div id="overclockSlotBox" class="overclock-slot is-standby" aria-label="오버클럭 슬롯 (반출 불가 · 5턴 후 강화)">
+              <span id="overclockItemIcon" class="overclock-icon" aria-hidden="true">⚡</span>
+              <div class="overclock-text">
+                <div class="overclock-head-row">
+                  <span class="slot-kind-label">[오버클럭 슬롯]</span>
+                  <div class="slot-tag-group">
+                    <span id="overclockCategoryTag" class="cat-badge hidden">분류</span>
+                    <span id="overclockMapBadge" class="item-map-badge hidden">맵 전용</span>
+                    <span id="overclockStatusPill" class="overclock-status-pill">비어 있음</span>
+                  </div>
+                </div>
+                <strong id="overclockItemName" class="overclock-name">장착된 아이템 없음</strong>
+                <span id="overclockItemDesc" class="overclock-desc">일반 슬롯 아이템을 ⚡ 숙성으로 투입 · 5턴 강화 · 10턴 과부하</span>
+                <div id="overclockProgressWrap" class="overclock-progress-wrap hidden" aria-hidden="true">
+                  <div id="overclockProgressFill" class="overclock-progress-fill"></div>
+                </div>
+                <span id="overclockExtraInfo" class="slot-extra-info hidden"></span>
+              </div>
+              <div class="slot-action-col">
+                <button id="useOverclockItemBtn" type="button" class="btn btn-overclock-use btn-sm hidden" disabled>사용</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="inventoryFieldSummary" class="inventory-field-summary">
+            <div class="inventory-field-head">전장 특수 현황 · 내 효과</div>
+            <div id="inventoryFieldList" class="inventory-field-list"></div>
+          </div>
+
+          <div class="inventory-codex-row">
+            <button id="openItemCodexBtn" type="button" class="btn btn-codex-open">📖 56종 아이템 도감</button>
+          </div>
+        </section>
+
+        <!-- 2. 접이식 실시간 대국 기록 · 채팅 탭 (기본 절반 높이 · 왕복 전환 가능) -->
+        <section id="gameLogPanel" class="panel-card log-card">
+          <div id="gameLogHeader" class="card-header log-card-header" role="button" tabindex="0" aria-expanded="true" aria-controls="gameLogList" title="패널 접기/펼치기">
+            <div class="log-tab-group" role="tablist" aria-label="대국 기록 및 채팅 전환">
+              <button id="logTabBtn" type="button" class="log-tab-btn is-active" role="tab" aria-selected="true" aria-controls="gameLogList">
+                <span>대국 기록</span>
+                <span id="gameLogCount" class="hint-text tabular-nums">0건</span>
+              </button>
+              <button id="chatTabBtn" type="button" class="log-tab-btn" role="tab" aria-selected="false" aria-controls="chatPane">
+                <span>💬 채팅</span>
+                <span id="chatUnreadBadge" class="chat-unread-badge hidden">0</span>
+              </button>
+            </div>
+            <button id="toggleGameLogBtn" type="button" class="btn-collapse-toggle" aria-expanded="true" aria-label="실시간 대국 기록 접기">접기 ▾</button>
+          </div>
+          <ul id="gameLogList" class="log-list" aria-live="polite"></ul>
+          <div id="chatPane" class="chat-pane hidden">
+            <div class="chat-pane-header">
+              <span id="chatMuteStatusText" class="chat-pane-status">💬 실시간 채팅</span>
+              <button id="chatMuteToggleBtn" type="button" class="btn-chat-mute" aria-pressed="false" title="일반 채팅 메시지 숨기기/보이기">🔇 채팅 끄기</button>
+            </div>
+            <ul id="chatMessageList" class="chat-message-list" aria-live="polite"></ul>
+            <div id="chatQuickBar" class="chat-quick-bar" aria-label="빠른 감정표현 및 상용구"></div>
+            <div id="chatPresetEditor" class="chat-preset-editor hidden">
+              <div class="chat-preset-editor-head">
+                <span>내 짧은 대화 설정 (최대 24자)</span>
+                <button id="saveChatPresetsBtn" type="button" class="btn btn-primary btn-xs">저장</button>
+              </div>
+              <div class="chat-preset-inputs">
+                <input id="chatPresetInput1" type="text" maxlength="24" placeholder="상용구 1" />
+                <input id="chatPresetInput2" type="text" maxlength="24" placeholder="상용구 2" />
+                <input id="chatPresetInput3" type="text" maxlength="24" placeholder="상용구 3" />
+              </div>
+            </div>
+            <div id="chatQuickPopup" class="chat-quick-popup hidden" role="dialog" aria-label="퀵대사 선택">
+              <div class="chat-quick-popup-head">
+                <span>⚡ 퀵대사</span>
+                <button id="closeChatQuickPopupBtn" type="button" class="btn-chat-popup-close" aria-label="퀵대사 팝업 닫기">✕</button>
+              </div>
+              <div id="chatQuickPopupGrid" class="chat-quick-popup-grid"></div>
+            </div>
+            <div class="chat-tool-row">
+              <button id="chatQuickPopupBtn" type="button" class="btn-chat-quick-popup" title="퀵대사 팝업 열기" aria-expanded="false" aria-controls="chatQuickPopup">⚡ 퀵대사</button>
+              <button id="chatEmoteSoonBtn" type="button" class="btn-chat-emote-soon" title="감정표현 기능은 추후 추가 예정입니다" aria-disabled="true">
+                <span>😊 감정표현</span>
+                <span class="chat-soon-badge">추가 예정</span>
+              </button>
+              <button id="chatPresetToggleBtn" type="button" class="btn-chat-preset-edit" title="짧은 대화 상용구 편집" aria-expanded="false">⚙️</button>
+            </div>
+            <form id="chatForm" class="chat-form">
+              <input id="chatInput" type="text" class="chat-input" maxlength="160" placeholder="메시지 입력 (Enter)" autocomplete="off" />
+              <button id="chatSendBtn" type="submit" class="btn btn-primary btn-xs">전송</button>
+            </form>
+          </div>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <!-- 순서 뒤집기 전용 대형 회전 화살표 오버레이 (클릭 비차단) -->
+  <div id="reverseTurnOverlay" class="reverse-turn-overlay hidden" aria-live="polite" aria-hidden="true">
+    <div class="reverse-overlay-backdrop"></div>
+    <div class="reverse-overlay-stage">
+      <div class="reverse-shock-ring ring-1"></div>
+      <div class="reverse-shock-ring ring-2"></div>
+      <div class="reverse-spin-disc">
+        <svg class="reverse-spin-svg" viewBox="0 0 240 240" aria-hidden="true">
+          <g class="reverse-arcs-cw">
+            <path class="reverse-arc-path" d="M 120 26 A 94 94 0 0 1 210 92" />
+            <polygon class="reverse-arrow-head" points="216,112 194,86 222,78" />
+            <path class="reverse-arc-path" d="M 120 214 A 94 94 0 0 1 30 148" />
+            <polygon class="reverse-arrow-head" points="24,128 46,154 18,162" />
+          </g>
+          <g class="reverse-arcs-ccw">
+            <path class="reverse-arc-path" d="M 120 26 A 94 94 0 0 0 30 92" />
+            <polygon class="reverse-arrow-head" points="24,112 46,86 18,78" />
+            <path class="reverse-arc-path" d="M 120 214 A 94 94 0 0 0 210 148" />
+            <polygon class="reverse-arrow-head" points="216,128 194,154 222,162" />
+          </g>
+        </svg>
+        <div class="reverse-center-badge">
+          <span id="reverseOverlayIcon" class="reverse-overlay-icon">↺</span>
+          <strong id="reverseOverlayTitle" class="reverse-overlay-title">순서 반전!</strong>
+          <span id="reverseOverlayOrder" class="reverse-overlay-order">흑 → 청 → 백 → 흑</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3인 로컬 대전 턴 전환 은닉 정보 보호 오버레이 -->
+  <div id="localTurnHandoffOverlay" class="local-handoff-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="localHandoffTitle">
+    <div class="local-handoff-card">
+      <div class="local-handoff-stone-wrap">
+        <span id="localHandoffStoneBadge" class="stone-badge stone-black" aria-hidden="true"></span>
+        <span class="local-handoff-tag">3인 로컬 · 기기 전달 확인</span>
+      </div>
+      <h2 id="localHandoffTitle" class="local-handoff-title">흑돌 차례입니다</h2>
+      <p id="localHandoffDesc" class="local-handoff-desc">기기를 다음 플레이어에게 넘겨주세요. 안개 숲 유령 분신·미믹 상자·투명 지뢰·보유 아이템이 안전하게 보호됩니다.</p>
+      <button id="localHandoffConfirmBtn" type="button" class="btn btn-primary local-handoff-confirm-btn">차례 시작</button>
+    </div>
+  </div>
+
+  <!-- 첫 진입 3가지 모드 로비 화면 -->
+  <div id="startLobbyOverlay" class="start-lobby-overlay" role="dialog" aria-modal="true" aria-labelledby="startLobbyTitle">
+    <div class="start-lobby-shell">
+      <header class="lobby-topbar">
+        <div class="lobby-brand">
+          <div class="brand-stones" aria-hidden="true">
+            <span class="stone-dot stone-black"></span>
+            <span class="stone-dot stone-white"></span>
+            <span class="stone-dot stone-blue"></span>
+          </div>
+          <div>
+            <h1 id="startLobbyTitle" class="lobby-title">오목 · OMOK</h1>
+            <p class="lobby-subtitle">3인 전략 오목 · 56종 아이템 · 5종 전장 맵</p>
+          </div>
+        </div>
+
+        <div class="lobby-shared-controls">
+          <label class="lobby-control-field" for="lobbyNicknameInput">
+            <span class="lobby-control-label">닉네임 (온라인용)</span>
+            <input id="lobbyNicknameInput" type="text" class="lobby-input" maxlength="10" placeholder="닉네임 입력 (최대 10자)" autocomplete="off" />
+          </label>
+          <label class="lobby-control-field" for="lobbyMapSelect">
+            <span class="lobby-control-label">🗺️ 전장 맵</span>
+            <select id="lobbyMapSelect" class="lobby-select">
+              <option value="random" selected>🎲 무작위 맵 (기본값)</option>
+              <option value="none">🪵 기본 맵 (효과 없음)</option>
+              <option value="lightning_plain">⚡ 번개 평원</option>
+              <option value="gale_canyon">💨 강풍 협곡</option>
+              <option value="fog_forest">🌫️ 안개 숲</option>
+              <option value="lava_zone">🌋 용암 지대</option>
+              <option value="treasure_vault">✨ 보물 창고</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="lobby-top-buttons">
+          <button id="lobbyCodexBtn" type="button" class="btn btn-secondary">📖 아이템 도감(5×5)</button>
+          <button id="lobbyRulesBtn" type="button" class="btn btn-secondary">📜 게임 규칙</button>
+        </div>
+      </header>
+
+      <div id="lobbyPersonalStatsBar" class="lobby-stats-bar" aria-label="내 개인 전적">
+        <span class="lobby-stats-badge">🏆 내 전적</span>
+        <div class="lobby-stats-values tabular-nums">
+          <span>총 대국 <strong id="lobbyStatTotal">0</strong>판</span>
+          <span class="lobby-stats-sep" aria-hidden="true">·</span>
+          <span>우승 <strong id="lobbyStatWins">0</strong>회</span>
+          <span class="lobby-stats-sep" aria-hidden="true">·</span>
+          <span>승률 <strong id="lobbyStatRate">0%</strong></span>
+        </div>
+        <span class="lobby-stats-note">브라우저 로컬 저장 기준 (비회원)</span>
+      </div>
+
+      <div class="lobby-mode-grid">
+        <!-- 선택지 ① 3인 AI 대전 -->
+        <section class="lobby-card lobby-card-ai">
+          <div class="lobby-card-head">
+            <span class="lobby-num-badge">①</span>
+            <span class="lobby-card-icon" aria-hidden="true">🤖</span>
+            <div>
+              <h2 class="lobby-card-title">3인 AI 대전</h2>
+              <p class="lobby-card-kicker">서버 대기 없이 즉시 시작</p>
+            </div>
+          </div>
+          <p class="lobby-card-desc">내 플레이어 1명과 AI 봇 2명이 즉시 3파전 대국을 펼칩니다. AI는 20초 제한 내 공수 수읽기와 보유 아이템·오버클럭을 적극 활용합니다.</p>
+          <div class="lobby-card-meta-tags">
+            <span class="lobby-tag">1인 + AI 2명</span>
+            <span class="lobby-tag">20초 제한</span>
+            <span class="lobby-tag">즉시 대국</span>
+          </div>
+          <label class="lobby-inline-setting" for="lobbyAiDifficulty">
+            <span>AI 난이도</span>
+            <select id="lobbyAiDifficulty" class="lobby-select">
+              <option value="easy">쉬움</option>
+              <option value="medium" selected>보통</option>
+              <option value="hard">어려움</option>
+            </select>
+          </label>
+          <button id="lobbyPlayAiBtn" type="button" class="btn btn-primary lobby-cta-btn">🤖 AI 대전 바로 시작</button>
+        </section>
+
+        <!-- 선택지 ② 3인 로컬 대전 -->
+        <section class="lobby-card lobby-card-local">
+          <div class="lobby-card-head">
+            <span class="lobby-num-badge">②</span>
+            <span class="lobby-card-icon" aria-hidden="true">📱</span>
+            <div>
+              <h2 class="lobby-card-title">3인 로컬 대전</h2>
+              <p class="lobby-card-kicker">한 기기 패스 앤 플레이</p>
+            </div>
+          </div>
+          <p class="lobby-card-desc">한 기기에서 흑·백·청 3명이 순서대로 착수합니다. 턴이 넘어갈 때마다 확인 가림막이 떠서 안개 숲 유령 분신·미믹 상자 등 은닉 정보가 보호됩니다.</p>
+          <div class="lobby-card-meta-tags">
+            <span class="lobby-tag">흑 · 백 · 청 3인</span>
+            <span class="lobby-tag">은닉 정보 보호</span>
+            <span class="lobby-tag">오프라인 가능</span>
+          </div>
+          <div class="lobby-local-note">차례 전환 시 다음 플레이어 확인 오버레이가 자동 작동합니다.</div>
+          <button id="lobbyPlayLocalBtn" type="button" class="btn btn-primary lobby-cta-btn">📱 로컬 대전 시작</button>
+        </section>
+
+        <!-- 선택지 ③ 3인 온라인 대전 -->
+        <section id="lobbyOnlineCard" class="lobby-card lobby-card-online">
+          <div class="lobby-card-head lobby-card-head-online">
+            <div class="lobby-card-head-left">
+              <span class="lobby-num-badge">③</span>
+              <span class="lobby-card-icon" aria-hidden="true">🌐</span>
+              <div>
+                <h2 class="lobby-card-title">3인 온라인 대전</h2>
+                <p class="lobby-card-kicker">다중 방 코드 · 실시간 동기화</p>
+              </div>
+            </div>
+            <span id="lobbyOnlineConnBadge" class="lobby-conn-badge">연결 중...</span>
+          </div>
+
+          <p id="lobbyOnlineError" class="lobby-online-error hidden" role="alert"></p>
+
+          <div class="lobby-online-split">
+            <!-- 영역 A: 새 방 만들기 -->
+            <div class="lobby-online-pane lobby-create-pane">
+              <h3 class="lobby-pane-title">새 방 만들기</h3>
+              <p class="lobby-pane-desc">5자리 초대 코드가 발급되며, 공개방은 우측 목록에도 표시됩니다.</p>
+              <div class="lobby-vis-toggle" role="group" aria-label="방 공개 설정">
+                <button id="lobbyVisPublicBtn" type="button" class="lobby-vis-btn is-active" data-public="true" aria-pressed="true">🌐 공개방</button>
+                <button id="lobbyVisPrivateBtn" type="button" class="lobby-vis-btn" data-public="false" aria-pressed="false">🔒 비공개방</button>
+              </div>
+              <button id="lobbyCreateRoomBtn" type="button" class="btn btn-primary lobby-cta-btn">🏠 새 방 만들기</button>
+            </div>
+
+            <!-- 영역 B: 5자리 방 코드 입장 + 공개방 목록/빠른 참가 -->
+            <div class="lobby-online-pane lobby-join-pane">
+              <div class="lobby-pane-head">
+                <h3 class="lobby-pane-title">방 코드 입장 · 공개방 목록</h3>
+                <span id="lobbyWaitingCountBadge" class="lobby-waiting-count-badge tabular-nums">대기 공개방 0 / 20</span>
+              </div>
+              <div class="lobby-code-row">
+                <input id="lobbyRoomCodeInput" type="text" class="lobby-input lobby-code-input" maxlength="5" placeholder="5자리 코드" autocomplete="off" autocapitalize="characters" aria-label="5자리 방 코드" />
+                <button id="lobbyJoinRoomBtn" type="button" class="btn btn-primary lobby-join-btn">입장</button>
+              </div>
+              <div class="lobby-quick-row">
+                <button id="lobbyQuickJoinBtn" type="button" class="btn btn-secondary lobby-quick-btn">⚡ 빠른 참가</button>
+                <button id="lobbyRefreshRoomsBtn" type="button" class="btn btn-ghost lobby-refresh-btn">🔄 목록 갱신</button>
+              </div>
+              <div id="lobbyPublicRoomList" class="lobby-room-list" aria-live="polite">
+                <div class="lobby-room-empty">서버에 연결하면 대기 중인 공개방 목록이 표시됩니다.</div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <footer class="lobby-footer" aria-label="제작 정보 및 법적 고지">
+        <div class="lobby-footer-row">
+          <div class="lobby-footer-credits">
+            <span>© 2026 <strong>Omok 3P Arena</strong> · Built with Node.js, Socket.IO &amp; Canvas 2D</span>
+            <span class="lobby-footer-sep" aria-hidden="true">·</span>
+            <a id="lobbyGithubLink" class="lobby-footer-link" href="https://github.com/sjwnsf" target="_blank" rel="noopener noreferrer">GitHub</a>
+          </div>
+          <div class="lobby-footer-legal">
+            <button id="openTermsBtn" type="button" class="btn-link lobby-legal-btn">이용약관</button>
+            <span class="lobby-footer-sep" aria-hidden="true">·</span>
+            <button id="openPrivacyBtn" type="button" class="btn-link lobby-legal-btn">개인정보처리방침</button>
+          </div>
+        </div>
+        <p class="lobby-footer-ai-notice">본 게임은 생성형 AI를 활용해 제작되어 일부 연출이나 조작이 다소 어색하거나 불편할 수 있습니다.</p>
+      </footer>
+    </div>
+  </div>
+
+  <!-- ⚖️ 이용약관 · 개인정보처리방침 모달 -->
+  <div id="legalModalOverlay" class="legal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="legalModalTitle">
+    <div class="legal-card">
+      <div class="legal-header">
+        <div>
+          <h2 id="legalModalTitle" class="legal-title">⚖️ 이용약관</h2>
+          <p class="legal-subtitle">Omok 3P Arena 서비스 이용 및 개인정보 안내</p>
+        </div>
+        <button id="closeLegalModalBtn" type="button" class="btn-codex-close" aria-label="법적 고지 닫기">✕</button>
+      </div>
+      <div class="legal-tabs" role="tablist" aria-label="약관 및 정책 전환">
+        <button id="legalTabTerms" type="button" class="legal-tab-btn is-active" role="tab" aria-selected="true">이용약관</button>
+        <button id="legalTabPrivacy" type="button" class="legal-tab-btn" role="tab" aria-selected="false">개인정보처리방침</button>
+      </div>
+      <div id="legalBodyTerms" class="legal-body">
+        <ul>
+          <li><strong>서비스 목적:</strong> 본 서비스는 별도 회원가입이나 결제 없이 브라우저에서 즐기는 비영리·포트폴리오용 3인 전략 오목 웹 게임입니다.</li>
+          <li><strong>공정 이용 및 금지 행위:</strong> 과도한 방 생성 도배, 매크로·비인가 패킷 변조, 채팅 도배·비방 등 타인의 정상적인 플레이를 방해하는 행위는 제한되며 서버 정책상 요청이 자동 차단될 수 있습니다.</li>
+          <li><strong>운영 및 면책:</strong> 무중단 상용 서비스가 아닌 개인 호스팅 환경 특성상 서버 점검·재시작 시 진행 중이던 대기방 또는 대국 상태가 초기화될 수 있습니다.</li>
+          <li><strong>생성형 AI 기반 제작 안내:</strong> 본 게임은 생성형 AI를 활용해 개발되어 일부 UI/UX나 연출·조작이 다소 어색할 수 있습니다. 개선 의견이나 버그 제보는 <a class="lobby-footer-link" href="mailto:ssamgu26@gmail.com">ssamgu26@gmail.com</a>으로 전달해 주세요.</li>
+        </ul>
+      </div>
+      <div id="legalBodyPrivacy" class="legal-body hidden">
+        <ul>
+          <li><strong>비회원 원칙:</strong> 본 게임은 회원가입, 이메일, 비밀번호 등 개인 식별 정보를 요구하거나 저장하지 않습니다.</li>
+          <li><strong>브라우저 로컬 저장(localStorage):</strong> 닉네임, 사운드·모션 설정, 개인 누적 전적(총 대국·우승 횟수)은 사용자 브라우저 내부에만 저장되며 언제든 브라우저 데이터 삭제로 초기화할 수 있습니다.</li>
+          <li><strong>서버 최소 정보 처리:</strong> 온라인 멀티플레이 시 동일 IP 방 생성 도배 방지(메모리 상 쿨다운/개수 제한만 일시 유지 후 미저장) 및 게임 밸런스 개선을 위한 비식별 익명 대국 통계(맵·아이템 사용 빈도·승패 요약)만 최소한으로 처리됩니다.</li>
+          <li><strong>시행일 및 문의처:</strong> 시행일: 2026-12-02 · 개인정보 및 서비스 관련 문의: <a class="lobby-footer-link" href="mailto:ssamgu26@gmail.com">ssamgu26@gmail.com</a></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- 📜 게임 규칙 모달 -->
+  <div id="gameRulesOverlay" class="rules-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="gameRulesTitle">
+    <div class="rules-card">
+      <div class="rules-header">
+        <div>
+          <h2 id="gameRulesTitle" class="rules-title">📜 3인 전략 오목 규칙</h2>
+          <p class="rules-subtitle">기본 승리 조건부터 아이템·오버클럭·5종 전장 맵 핵심 안내</p>
+        </div>
+        <button id="closeRulesBtn" type="button" class="btn-codex-close" aria-label="게임 규칙 닫기">✕</button>
+      </div>
+      <div class="rules-grid">
+        <section class="rules-block">
+          <h3>🎯 기본 진행 및 승리 조건</h3>
+          <ul>
+            <li><strong>3파전 순환:</strong> 흑 → 백 → 청 순서로 15×15 오목판에 착수합니다 (턴당 제한 시간 <strong>20초</strong>).</li>
+            <li><strong>승리 조건:</strong> 가로·세로·대각선으로 내 돌(또는 공용 ★ 별돌 포함) <strong>5목 이상</strong>을 완성하면 즉시 승리합니다. (3인 대전은 3-3/4-4 금수 없음)</li>
+            <li><strong>전장 축소:</strong> 일정 수마다 외곽이 1칸씩 줄어들어(15×15 → 13×13 → 11×11) 중앙 고밀도 승부가 유도됩니다.</li>
+          </ul>
+        </section>
+        <section class="rules-block">
+          <h3>🎁 56종 아이템 & ⚡ 오버클럭</h3>
+          <ul>
+            <li>판 위 <strong>? 상자</strong> 위에 착수하면 아이템을 획득하며, 일반 슬롯과 오버클럭 슬롯 최대 <strong>2칸</strong>까지 보관합니다.</li>
+            <li><strong>⚡ 오버클럭:</strong> 투입 후 1바퀴(턴) 대기 시 대폭 강화됩니다. 단, 4턴 이상 미사용 시 무작위 폭주 변이가 발생합니다.</li>
+            <li><strong>은닉 트릭:</strong> 가짜 돌, 투명 지뢰, 👾 미믹 상자는 본인 화면에만 구별되며 상대 눈에는 일반 돌/? 상자로 위장됩니다.</li>
+          </ul>
+        </section>
+        <section class="rules-block">
+          <h3>🗺️ 5종 전장 맵 & 🃏 패시브 특성</h3>
+          <ul>
+            <li><strong>전장 맵:</strong> ⚡번개 평원(낙뢰), 💨강풍 협곡(밀기), 🌫️안개 숲(회색 ? 및 유령 분신), 🌋용암 지대(용암/불씨), ✨보물 창고(고등급 상자).</li>
+            <li><strong>패시브 특성 6종:</strong> 대국 시작 시 무작위 배정(⚙빠른 강화, 🔭감지안, 🛡️견고함, 💨도주, 🎯선점, 🧲자석 수지)으로 전략 개성을 더합니다.</li>
+          </ul>
+        </section>
+        <section class="rules-block">
+          <h3>🎮 3가지 대전 모드</h3>
+          <ul>
+            <li><strong>① 3인 AI 대전:</strong> 대기 없이 AI 2명과 20초 제한 실전 규칙 그대로 즉시 대국합니다.</li>
+            <li><strong>② 3인 로컬 대전:</strong> 한 기기에서 3명이 돌아가며 두며, 턴 전환 확인 가림막으로 은닉 정보를 보호합니다.</li>
+            <li><strong>③ 3인 온라인 대전:</strong> 5자리 방 코드/초대 링크로 친구와 모이거나 공개방 목록·빠른 참가로 대국합니다.</li>
+          </ul>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- 📖 29종 아이템 도감 모달 (5×5 실시간 VFX 미리보기) -->
+  <div id="itemCodexOverlay" class="codex-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="codexModalTitle">
+    <div class="codex-modal-card">
+      <div class="codex-modal-header">
+        <div class="codex-modal-title-group">
+          <h2 id="codexModalTitle" class="codex-modal-title">📖 56종 아이템 도감</h2>
+          <span class="codex-modal-subtitle">5×5 미니 보드 2.5초 실시간 시연</span>
+        </div>
+        <button id="closeItemCodexBtn" type="button" class="btn-codex-close" aria-label="도감 닫기">✕</button>
+      </div>
+
+      <div class="codex-preview-stage">
+        <div class="codex-canvas-pane">
+          <div class="codex-canvas-wrap">
+            <canvas id="codexPreviewCanvas" width="220" height="220" aria-label="아이템 5×5 효과 시연 보드"></canvas>
+            <span id="codexStageBadge" class="codex-stage-badge">대기 중</span>
+          </div>
+          <div class="codex-loop-bar" aria-hidden="true">
+            <div id="codexLoopProgressFill" class="codex-loop-fill"></div>
+          </div>
+          <p id="codexPreviewCaption" class="codex-preview-caption"></p>
+        </div>
+
+        <div class="codex-detail-pane">
+          <div class="codex-item-head">
+            <span id="codexItemIcon" class="codex-item-icon" aria-hidden="true">🔒</span>
+            <div class="codex-item-title-meta">
+              <strong id="codexItemName" class="codex-item-name">3×3 봉인</strong>
+              <div class="codex-item-badges">
+                <span id="codexItemCategory" class="cat-badge">방어기</span>
+                <span id="codexItemMapBadge" class="item-map-badge hidden">맵 전용</span>
+                <span id="codexItemTier" class="item-tier-tag">일반</span>
+                <span id="codexItemActionCost" class="codex-cost-badge">차례 유지</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="codex-mode-toggle" role="group" aria-label="시연 상태 전환">
+            <button id="codexModeNormalBtn" type="button" class="codex-mode-btn is-active" aria-pressed="true">기본</button>
+            <button id="codexModeOverclockBtn" type="button" class="codex-mode-btn" aria-pressed="false">⚡ 오버클럭</button>
+            <span id="codexMythicNotice" class="codex-mythic-notice hidden">신화 · 오버클럭 불가</span>
+          </div>
+
+          <div class="codex-detail-box">
+            <div class="codex-detail-label">효과 설명</div>
+            <p id="codexItemDesc" class="codex-item-desc"></p>
+          </div>
+
+          <div id="codexOverclockBox" class="codex-overclock-box">
+            <div class="codex-detail-label">⚡ 오버클럭 강화 효과</div>
+            <p id="codexItemOverclockDesc" class="codex-overclock-desc"></p>
+          </div>
+        </div>
+      </div>
+
+      <div id="codexCategoryTabs" class="codex-filter-tabs" role="tablist" aria-label="아이템 분류 필터">
+        <button type="button" class="codex-tab-btn is-active" data-cat="all" role="tab" aria-selected="true">전체 (56)</button>
+        <button type="button" class="codex-tab-btn" data-cat="defense" role="tab" aria-selected="false">방어기 (15)</button>
+        <button type="button" class="codex-tab-btn" data-cat="attack" role="tab" aria-selected="false">공격기 (12)</button>
+        <button type="button" class="codex-tab-btn" data-cat="move" role="tab" aria-selected="false">이동기 (10)</button>
+        <button type="button" class="codex-tab-btn" data-cat="chaos" role="tab" aria-selected="false">변수기 (19)</button>
+        <button type="button" class="codex-tab-btn" data-cat="map_exclusive" role="tab" aria-selected="false">맵 전용 (10)</button>
+      </div>
+
+      <div id="codexItemGrid" class="codex-item-grid" role="listbox" aria-label="아이템 목록"></div>
+    </div>
+  </div>
+
+  <!-- 마스터 컨트롤 (로컬/AI 테스트 전용 플로팅 패널) -->
+  <aside id="masterControlPanel" class="master-control-panel hidden" aria-label="마스터 컨트롤 테스트 패널">
+    <div class="master-panel-head">
+      <div class="master-panel-title-wrap">
+        <span aria-hidden="true">🛠️</span>
+        <strong>마스터 컨트롤</strong>
+        <span id="masterModeStateBadge" class="master-state-badge">OFF</span>
+      </div>
+      <button id="closeMasterControlBtn" type="button" class="btn-master-close" aria-label="마스터 컨트롤 닫기">✕</button>
+    </div>
+
+    <label class="master-toggle-box" for="masterModeToggle">
+      <span class="master-toggle-info">
+        <strong>테스트 모드 활성화</strong>
+        <small>전적판·통계 미기록 · 턴 시간 제한 해제</small>
+      </span>
+      <input id="masterModeToggle" type="checkbox" class="toggle-input" />
+    </label>
+
+    <div class="master-status-pills">
+      <span id="masterStatsStatusPill" class="master-pill">📊 전적: 정상 기록</span>
+      <span id="masterTimerStatusPill" class="master-pill">⏱️ 제한: 20초</span>
+    </div>
+
+    <div class="master-trait-section">
+      <div class="master-item-head">
+        <span>🃏 패시브 특성 교체</span>
+        <span id="masterTraitPlayerText" class="master-player-tag">흑 차례</span>
+      </div>
+      <div class="master-trait-row">
+        <select id="masterTraitSelect" class="master-trait-select" aria-label="테스트할 패시브 특성 선택"></select>
+        <button id="masterApplyTraitBtn" type="button" class="btn btn-secondary btn-xs">적용</button>
+      </div>
+      <p id="masterTraitDesc" class="master-trait-desc">현재 플레이어의 패시브 특성을 즉시 교체해 테스트합니다.</p>
+    </div>
+
+    <div class="master-item-section">
+      <div class="master-item-head">
+        <span>아이템 테스트 목록</span>
+        <span id="masterActivePlayerText" class="master-player-tag">흑돌 차례</span>
+      </div>
+      <select id="masterItemSelect" class="master-item-select" size="5" aria-label="테스트할 아이템 선택"></select>
+      <p id="masterItemDesc" class="master-item-desc">아이템을 선택하면 효과가 여기에 표시됩니다.</p>
+      <label class="master-oc-row" for="masterOverclockToggle">
+        <input id="masterOverclockToggle" type="checkbox" />
+        <span>⚡ 오버클럭 강화 상태로 사용/장착</span>
+      </label>
+      <div class="master-item-actions">
+        <button id="masterUseItemBtn" type="button" class="btn btn-primary btn-sm">▶ 즉시 사용</button>
+        <button id="masterEquipItemBtn" type="button" class="btn btn-secondary btn-sm">🎒 슬롯 장착</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 패시브 특성 호버/탭 툴팁 (뷰포트 고정: 100vh 레이아웃 무간섭) -->
+  <div id="traitTooltipPopover" class="trait-tooltip-popover hidden" role="tooltip">
+    <div class="trait-tooltip-head">
+      <span id="traitTooltipTitle" class="trait-tooltip-title">⚙️ 빠른 강화</span>
+      <span id="traitTooltipOwner" class="trait-tooltip-owner">흑</span>
+    </div>
+    <p id="traitTooltipDesc" class="trait-tooltip-desc"></p>
+    <div id="traitTooltipProgress" class="trait-tooltip-progress"></div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="./engine.js"></script>
+  <script src="./codex-presets.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

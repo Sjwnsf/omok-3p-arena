@@ -1,0 +1,9 @@
+node_modules/
+.env
+.env.*
+*.log
+stats/
+_archive/
+.omok_pids.tmp
+docs/PRE_LAUNCH_AUDIT_*.md
+docs/SERVER_BRIEFING.md
