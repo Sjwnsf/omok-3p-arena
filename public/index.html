@@ -37,27 +37,13 @@
         </div>
       </div>
 
-      <!-- 상단 공용 알림 토스트 (데스크톱 헤더 중앙 인라인 슬롯 / 모바일 상단 플로팅) -->
-      <div id="globalItemBanner" class="global-item-banner hidden" role="status" aria-live="polite">
-        <button id="closeGlobalBannerBtn" type="button" class="banner-close-btn" aria-label="알림 닫기" title="닫기">✕</button>
-        <div class="global-item-top">
-          <span id="globalItemPlayerBadge" class="stone-badge stone-black" aria-hidden="true"></span>
-          <span id="globalItemIcon" class="global-item-icon" aria-hidden="true">🎁</span>
-          <strong id="globalItemTitle" class="global-item-title">아이템 알림!</strong>
-        </div>
-        <p id="globalItemSummary" class="global-item-summary">핵심 효과 요약</p>
-        <div class="global-banner-timer">
-          <div id="globalBannerGauge" class="global-banner-gauge"></div>
-        </div>
-      </div>
-
       <div class="top-actions">
         <span id="boardMetaBadge" class="meta-badge">AI 관전 · 15×15</span>
         <button id="returnLobbyBtn" type="button" class="btn btn-secondary btn-lobby-return" title="첫 화면 로비로 돌아가기">🏠 로비</button>
         <button id="mobileSoundQuickBtn" type="button" class="btn btn-secondary btn-mobile-header mobile-only-inline" title="효과음 켜기/끄기" aria-pressed="true">🔊 효과음</button>
         <button id="mobileCodexQuickBtn" type="button" class="btn btn-secondary btn-mobile-header mobile-only-inline" title="56종 아이템 도감 열기">📖 도감</button>
         <button id="masterControlBtn" type="button" class="btn btn-secondary btn-master hidden" title="마스터 컨트롤 (테스트 모드: 전적 미기록 · 무제한 시간 · 아이템 즉시 사용)">🛠️ 마스터</button>
-        <button id="bgmQuickBtn" type="button" class="btn btn-secondary btn-bgm" title="배경음악 켜기/끄기">🎵 BGM</button>
+        <button id="audioMenuBtn" type="button" class="btn btn-secondary btn-audio-menu" title="사운드 및 BGM 설정" aria-haspopup="dialog" aria-expanded="false">🔊</button>
         <button id="undoBtn" type="button" class="btn btn-secondary" title="단축키: Z">
           무르기 <kbd>Z</kbd>
         </button>
@@ -87,16 +73,6 @@
                 </div>
                 <div id="turnSubText" class="status-sub">AI가 수를 계산하고 있습니다...</div>
               </div>
-            </div>
-          </div>
-
-          <div id="turnTimerBox" class="turn-timer-box" aria-label="20초 턴 제한 타이머">
-            <div class="turn-timer-meta">
-              <span id="turnTimerLabel" class="turn-timer-label">제한 시간</span>
-              <span id="turnTimerText" class="turn-timer-text tabular-nums">20.0s</span>
-            </div>
-            <div class="turn-timer-track">
-              <div id="turnTimerFill" class="turn-timer-fill is-safe" style="width: 100%"></div>
             </div>
           </div>
         </section>
@@ -396,35 +372,63 @@
         </details>
       </aside>
 
-      <!-- 중앙 전장 영역: 한줄 상태 HUD + 개인 경고 + 아이템 사용 프롬프트 + 15x15 오목판 -->
+      <!-- 중앙 전장 영역: 1줄 통합 HUD + 와이드 턴 시간제한 바 + 개인 경고 + 아이템 사용 프롬프트 + 15x15 오목판 -->
       <section class="board-stage" aria-label="오목판">
         <div id="balanceHud" class="balance-hud hidden" role="region" aria-label="특수 규칙 상태">
-          <span id="hudMapBadge" class="hud-badge hud-badge-map hidden">🗺️ 기본 맵</span>
-          <span id="hudMapCountdown" class="hud-badge hud-badge-map-timer hidden tabular-nums">맵 효과 6턴</span>
-          <span id="hudSafeZone" class="hud-badge tabular-nums">남은 구역 15×15</span>
-          <span id="hudShrinkCountdown" class="hud-badge tabular-nums">축소까지 12턴</span>
-          <span id="hudShrinkCount" class="hud-badge tabular-nums">축소 0회</span>
-          <span id="hudTurnDir" class="hud-badge">순방향 ↻</span>
-          <span id="hudTurnOrder" class="hud-badge">흑 → 백 → 청</span>
-          <span id="hudJokerBadge" class="hud-badge hud-badge-joker hidden tabular-nums">★ 공용 별돌 0개</span>
-          <span id="hudMutantBadge" class="hud-badge hud-badge-mutant hidden tabular-nums">↻ 색변화 돌 0개</span>
-        </div>
-
-        <!-- viewerColor 개인 전용 경고 배너 (강제착수 전용) -->
-        <div id="personalAlertBanner" class="personal-alert-banner hidden" role="alert" aria-live="assertive">
-          <span id="personalAlertIcon" class="personal-alert-icon" aria-hidden="true">⚠️</span>
-          <span id="personalAlertText" class="personal-alert-text">경고 내용</span>
-        </div>
-
-        <!-- 아이템 사용 대상 선택 & 취소 프롬프트 (보드 바로 위) -->
-        <div id="itemPromptBanner" class="item-prompt-banner hidden" role="status" aria-live="polite">
-          <span id="itemPromptIcon" class="item-prompt-icon" aria-hidden="true">🎯</span>
-          <div class="item-prompt-text">
-            <strong id="itemPromptTitle">아이템 사용</strong>
-            <span id="itemPromptDesc">대상 칸을 선택하세요.</span>
-            <div id="itemPromptActions" class="item-prompt-actions hidden"></div>
+          <div class="hud-group-left">
+            <span id="hudMapBadge" class="hud-badge hud-badge-map hidden">🪵 기본 맵</span>
+            <span id="hudMapCountdown" class="hud-badge hud-badge-map-timer hidden tabular-nums">예고 6턴</span>
+            <span id="hudShrinkCountdown" class="hud-badge tabular-nums">축소 12턴</span>
           </div>
-          <button id="cancelItemBtn" type="button" class="btn btn-cancel-item hidden">✕ 사용 취소 (ESC)</button>
+          <div class="hud-group-right">
+            <span id="hudTurnOrder" class="hud-badge">↻ 흑 → 백 → 청</span>
+            <span id="hudJokerBadge" class="hud-badge hud-badge-joker is-zero tabular-nums">★ 별돌 0</span>
+            <span id="hudMutantBadge" class="hud-badge hud-badge-mutant hidden tabular-nums">↻ 0</span>
+          </div>
+        </div>
+
+        <div id="turnTimerBox" class="turn-timer-box board-turn-timer" aria-label="턴 제한 타이머">
+          <span id="turnTimerLabel" class="turn-timer-label">제한 시간</span>
+          <div class="turn-timer-track">
+            <div id="turnTimerFill" class="turn-timer-fill is-safe" style="width: 100%"></div>
+          </div>
+          <span id="turnTimerText" class="turn-timer-text tabular-nums">20.0s</span>
+        </div>
+
+        <!-- 보드 바깥 고정 34px 인라인 알림 / 아이템 액션 슬롯 (보드 이동·가림 방지) -->
+        <div id="boardActionSlot" class="board-action-slot" aria-live="polite">
+          <div id="boardActionIdle" class="board-action-idle">
+            <span class="board-action-idle-dot" aria-hidden="true"></span>
+            <span id="boardActionIdleText" class="board-action-idle-text">원하는 교차점에 착수하거나 보유 아이템을 사용하세요.</span>
+          </div>
+
+          <!-- 실제 이벤트 1줄 알림 (아이템 획득/발동 · 전장 이벤트 · 축소 경고 · 2.5초 후 대기 복귀) -->
+          <div id="globalItemBanner" class="global-item-banner hidden" role="status" aria-live="polite">
+            <span id="globalItemPlayerBadge" class="stone-badge stone-black hidden" aria-hidden="true"></span>
+            <span id="globalItemIcon" class="global-item-icon" aria-hidden="true">🎁</span>
+            <strong id="globalItemTitle" class="global-item-title"></strong>
+            <span id="globalItemSummary" class="global-item-summary"></span>
+            <div class="global-banner-timer">
+              <div id="globalBannerGauge" class="global-banner-gauge"></div>
+            </div>
+          </div>
+
+          <!-- viewerColor 개인 전용 강제착수 경고 -->
+          <div id="personalAlertBanner" class="personal-alert-banner hidden" role="alert" aria-live="assertive">
+            <span id="personalAlertIcon" class="personal-alert-icon" aria-hidden="true">⚠️</span>
+            <span id="personalAlertText" class="personal-alert-text">경고 내용</span>
+          </div>
+
+          <!-- 아이템 사용 대상 선택 & 취소 배너 (34px 슬롯 내부 통합) -->
+          <div id="itemPromptBanner" class="item-prompt-banner hidden" role="status" aria-live="polite">
+            <span id="itemPromptIcon" class="item-prompt-icon" aria-hidden="true">🎯</span>
+            <div class="item-prompt-text">
+              <strong id="itemPromptTitle">아이템 사용</strong>
+              <span id="itemPromptDesc">대상 칸을 선택하세요.</span>
+              <div id="itemPromptActions" class="item-prompt-actions hidden"></div>
+            </div>
+            <button id="cancelItemBtn" type="button" class="btn btn-cancel-item hidden">✕ 사용 취소 (ESC)</button>
+          </div>
         </div>
 
         <div class="board-viewport">
@@ -590,9 +594,9 @@
                     <span id="myHeldTierTag" class="item-tier-tag hidden">일반</span>
                   </div>
                 </div>
-                <strong id="myHeldItemName" class="my-held-name">보관 중인 아이템 없음</strong>
-                <span id="myHeldItemDesc" class="my-held-desc">판 위의 ? 칸에 두면 1개 보관됩니다.</span>
-                <span id="myHeldExtraInfo" class="slot-extra-info">? 상자를 먹으면 일반 → 오버클럭 순으로 보관됩니다.</span>
+                <strong id="myHeldItemName" class="my-held-name">비어 있음</strong>
+                <span id="myHeldItemDesc" class="my-held-desc">? 칸 착수 시 획득</span>
+                <span id="myHeldExtraInfo" class="slot-extra-info hidden"></span>
               </div>
               <div class="slot-action-col">
                 <button id="useHeldItemBtn" type="button" class="btn btn-primary btn-sm" disabled>사용</button>
@@ -611,8 +615,8 @@
                     <span id="overclockStatusPill" class="overclock-status-pill">비어 있음</span>
                   </div>
                 </div>
-                <strong id="overclockItemName" class="overclock-name">장착된 아이템 없음</strong>
-                <span id="overclockItemDesc" class="overclock-desc">일반 슬롯 아이템을 ⚡ 숙성으로 투입 · 5턴 강화 · 10턴 과부하</span>
+                <strong id="overclockItemName" class="overclock-name">비어 있음</strong>
+                <span id="overclockItemDesc" class="overclock-desc">⚡ 숙성 투입 · 5턴 강화 / 10턴 과부하</span>
                 <div id="overclockProgressWrap" class="overclock-progress-wrap hidden" aria-hidden="true">
                   <div id="overclockProgressFill" class="overclock-progress-fill"></div>
                 </div>
@@ -759,6 +763,7 @@
         </div>
 
         <div class="lobby-top-buttons">
+          <button id="lobbyAudioBtn" type="button" class="btn btn-secondary btn-lobby-audio" title="사운드 및 BGM 설정" aria-haspopup="dialog" aria-expanded="false">🔊 사운드</button>
           <button id="lobbyCodexBtn" type="button" class="btn btn-secondary">📖 아이템 도감(5×5)</button>
           <button id="lobbyRulesBtn" type="button" class="btn btn-secondary">📜 게임 규칙</button>
         </div>
@@ -1116,6 +1121,24 @@
     </div>
     <p id="traitTooltipDesc" class="trait-tooltip-desc"></p>
     <div id="traitTooltipProgress" class="trait-tooltip-progress"></div>
+  </div>
+
+  <!-- 컴팩트 사운드 및 BGM 플로팅 팝오버 (헤더 높이 불변) -->
+  <div id="audioPopover" class="audio-popover hidden" role="dialog" aria-label="사운드 및 BGM 설정">
+    <div class="audio-popover-head">
+      <span class="audio-popover-title">🎧 사운드 설정</span>
+      <button id="audioMuteToggleBtn" type="button" class="btn btn-xs btn-secondary audio-popover-mute-btn" aria-pressed="false">🔊 소리 켜짐</button>
+    </div>
+    <div class="audio-popover-row">
+      <label for="bgmVolumeSlider" class="audio-popover-label">🎵 BGM</label>
+      <input id="bgmVolumeSlider" type="range" min="0" max="100" step="1" value="70" class="audio-popover-slider" />
+      <span id="bgmVolumeValue" class="audio-popover-val">70%</span>
+    </div>
+    <div class="audio-popover-row">
+      <label for="sfxVolumeSlider" class="audio-popover-label">🔔 효과음</label>
+      <input id="sfxVolumeSlider" type="range" min="0" max="100" step="1" value="85" class="audio-popover-slider" />
+      <span id="sfxVolumeValue" class="audio-popover-val">85%</span>
+    </div>
   </div>
 
   <script src="/socket.io/socket.io.js"></script>

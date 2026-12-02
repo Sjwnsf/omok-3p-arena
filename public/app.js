@@ -59,9 +59,56 @@
   const ITEM_CODEX_PRESETS = window.OmokCodexPresets || {};
 
   // =========================================================================
-  // Web Audio Synthesizer (SoundFX + AdaptiveBGM)
+  // Web Audio Synthesizer (Bus: masterGain <- bgmGain + sfxGain, SoundFX + AdaptiveBGM)
   // =========================================================================
   let sharedAudioCtx = null;
+  let sharedAudioBus = null;
+  const AUDIO_PREFS_STORAGE_KEY = 'omok_audio_prefs_v1';
+
+  function loadStoredAudioPrefs() {
+    let muted = false;
+    let bgmVolume = 0.7;
+    let sfxVolume = 0.85;
+    try {
+      const raw = window.localStorage.getItem(AUDIO_PREFS_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          if (typeof parsed.muted === 'boolean') muted = parsed.muted;
+          if (Number.isFinite(Number(parsed.bgmVolume))) {
+            bgmVolume = Math.max(0, Math.min(1, Number(parsed.bgmVolume)));
+          }
+          if (Number.isFinite(Number(parsed.sfxVolume))) {
+            sfxVolume = Math.max(0, Math.min(1, Number(parsed.sfxVolume)));
+          }
+        }
+      } else {
+        const legacyBgm = window.localStorage.getItem('omok_bgm_enabled');
+        if (legacyBgm === 'false' || legacyBgm === '0') {
+          bgmVolume = 0;
+        }
+      }
+    } catch (_e) {}
+    return { muted, bgmVolume, sfxVolume };
+  }
+
+  const initialAudioPrefs = loadStoredAudioPrefs();
+  const audioBusState = {
+    muted: initialAudioPrefs.muted,
+    bgmVolume: initialAudioPrefs.bgmVolume,
+    sfxVolume: initialAudioPrefs.sfxVolume
+  };
+
+  function saveAudioPrefsToStorage() {
+    try {
+      window.localStorage.setItem(AUDIO_PREFS_STORAGE_KEY, JSON.stringify({
+        muted: Boolean(audioBusState.muted),
+        bgmVolume: Number(audioBusState.bgmVolume.toFixed(2)),
+        sfxVolume: Number(audioBusState.sfxVolume.toFixed(2))
+      }));
+      window.localStorage.setItem('omok_bgm_enabled', String(!audioBusState.muted && audioBusState.bgmVolume > 0));
+    } catch (_e) {}
+  }
 
   function getSharedAudioContext() {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -75,17 +122,65 @@
     return sharedAudioCtx;
   }
 
+  function applyAudioBusGain(immediate = false) {
+    if (!sharedAudioBus || !sharedAudioBus.ctx) return;
+    const ctx = sharedAudioBus.ctx;
+    const now = ctx.currentTime;
+    const masterTarget = audioBusState.muted ? 0.0001 : 1.0;
+    const bgmTarget = audioBusState.muted ? 0.0001 : Math.max(0.0001, audioBusState.bgmVolume);
+    const sfxTarget = audioBusState.muted ? 0.0001 : Math.max(0.0001, audioBusState.sfxVolume);
+    if (immediate) {
+      sharedAudioBus.masterGain.gain.setValueAtTime(masterTarget, now);
+      sharedAudioBus.bgmGain.gain.setValueAtTime(bgmTarget, now);
+      sharedAudioBus.sfxGain.gain.setValueAtTime(sfxTarget, now);
+    } else {
+      sharedAudioBus.masterGain.gain.setTargetAtTime(masterTarget, now, 0.03);
+      sharedAudioBus.bgmGain.gain.setTargetAtTime(bgmTarget, now, 0.04);
+      sharedAudioBus.sfxGain.gain.setTargetAtTime(sfxTarget, now, 0.03);
+    }
+  }
+
+  function getSharedAudioBus() {
+    const ctx = getSharedAudioContext();
+    if (!ctx) return null;
+    if (sharedAudioBus && sharedAudioBus.ctx === ctx) {
+      return sharedAudioBus;
+    }
+
+    const masterGain = ctx.createGain();
+    const bgmGain = ctx.createGain();
+    const sfxGain = ctx.createGain();
+    const compressor = ctx.createDynamicsCompressor();
+    compressor.threshold.setValueAtTime(-16, ctx.currentTime);
+    compressor.knee.setValueAtTime(18, ctx.currentTime);
+    compressor.ratio.setValueAtTime(3.5, ctx.currentTime);
+    compressor.attack.setValueAtTime(0.008, ctx.currentTime);
+    compressor.release.setValueAtTime(0.18, ctx.currentTime);
+
+    bgmGain.connect(masterGain);
+    sfxGain.connect(masterGain);
+    masterGain.connect(compressor);
+    compressor.connect(ctx.destination);
+
+    sharedAudioBus = { ctx, masterGain, bgmGain, sfxGain, compressor };
+    applyAudioBusGain(true);
+    return sharedAudioBus;
+  }
+
   class SoundFX {
     constructor() {
       this.ctx = null;
+      this.bus = null;
       this.enabled = true;
     }
 
     _ensureContext() {
-      if (!this.enabled) return null;
-      const ctx = getSharedAudioContext();
-      this.ctx = ctx;
-      return ctx;
+      if (!this.enabled || audioBusState.muted || audioBusState.sfxVolume <= 0) return null;
+      const bus = getSharedAudioBus();
+      if (!bus || !bus.ctx) return null;
+      this.bus = bus;
+      this.ctx = bus.ctx;
+      return bus.ctx;
     }
 
     /** Schedules a single oscillator note with optional frequency glide and exponential decay. */
@@ -104,7 +199,7 @@
       gain.gain.linearRampToValueAtTime(peakGain, start + Math.min(attack, duration * 0.35));
       gain.gain.exponentialRampToValueAtTime(0.0008, start + duration);
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.bus ? this.bus.sfxGain : ctx.destination);
       osc.start(start);
       osc.stop(start + duration + 0.025);
     }
@@ -147,7 +242,7 @@
 
       src.connect(filter);
       filter.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.bus ? this.bus.sfxGain : ctx.destination);
       src.start(start);
       src.stop(start + duration + 0.025);
     }
@@ -157,9 +252,23 @@
     }
 
     playStone(player, delay = 0) {
-      const baseFreq = player === BLACK ? 250 : (player === WHITE ? 310 : 280);
-      this._playToneAt(delay, baseFreq * 1.45, baseFreq * 0.55, 0.075, 'triangle', 0.22, 0.005);
-      this._playToneAt(delay, 1150, 420, 0.03, 'sine', 0.08, 0.002);
+      const baseFreq = player === BLACK ? 228 : (player === WHITE ? 332 : 278);
+      const clickFreq = player === BLACK ? 980 : (player === WHITE ? 1320 : 1140);
+      this._playToneAt(delay, baseFreq * 1.48, baseFreq * 0.52, 0.08, 'triangle', 0.22, 0.004);
+      this._playToneAt(delay, clickFreq, clickFreq * 0.36, 0.028, 'sine', 0.085, 0.002);
+      if (player === BLUE) {
+        this._playToneAt(delay + 0.008, 556, 440, 0.055, 'sine', 0.038, 0.004);
+      }
+    }
+
+    playLose() {
+      const notes = [392.0, 349.23, 329.63, 261.63, 220.0];
+      notes.forEach((freq, idx) => {
+        const d = idx * 0.105;
+        const dur = idx === notes.length - 1 ? 0.58 : 0.24;
+        this._playToneAt(d, freq, freq * 0.985, dur, 'triangle', 0.11, 0.014);
+        this._playToneAt(d, freq * 0.5, freq * 0.5, dur, 'sine', 0.085, 0.014);
+      });
     }
 
     playDoubleStone(player) {
@@ -321,7 +430,7 @@
       filter.frequency.linearRampToValueAtTime(2400, now + 0.22);
       filter.frequency.exponentialRampToValueAtTime(1150, now + 0.98);
       filter.Q.setValueAtTime(1.1, now);
-      filter.connect(ctx.destination);
+      filter.connect(this.bus ? this.bus.sfxGain : ctx.destination);
 
       const scheduleHorn = (delay, freq, dur, peakGain) => {
         const start = now + delay;
@@ -882,14 +991,17 @@
   class AdaptiveBGM {
     constructor() {
       this.ctx = null;
+      this.bus = null;
       this.masterFilter = null;
       this.masterGain = null;
-      this.compressor = null;
+      this.lobbyFilter = null;
+      this.lobbyGain = null;
       this.noiseBuffer = null;
 
       this.enabled = true;
       this.unlocked = false;
       this.shouldPlay = false;
+      this.mode = 'off'; // 'off' | 'lobby' | 'game'
       this.level = 0;
       this.bpm = 86;
       this.filterHz = 1000;
@@ -903,13 +1015,16 @@
     }
 
     _ensureAudioGraph() {
-      const ctx = getSharedAudioContext();
-      if (!ctx) return null;
-      if (this.ctx === ctx && this.masterGain && this.masterFilter) {
+      const bus = getSharedAudioBus();
+      if (!bus || !bus.ctx) return null;
+      const ctx = bus.ctx;
+      if (this.ctx === ctx && this.masterGain && this.masterFilter && this.lobbyGain && this.lobbyFilter) {
         return ctx;
       }
 
       this.ctx = ctx;
+      this.bus = bus;
+
       this.masterFilter = ctx.createBiquadFilter();
       this.masterFilter.type = 'lowpass';
       this.masterFilter.frequency.setValueAtTime(this.filterHz, ctx.currentTime);
@@ -917,17 +1032,18 @@
 
       this.masterGain = ctx.createGain();
       this.masterGain.gain.setValueAtTime(0.0001, ctx.currentTime);
-
-      this.compressor = ctx.createDynamicsCompressor();
-      this.compressor.threshold.setValueAtTime(-16, ctx.currentTime);
-      this.compressor.knee.setValueAtTime(18, ctx.currentTime);
-      this.compressor.ratio.setValueAtTime(3.5, ctx.currentTime);
-      this.compressor.attack.setValueAtTime(0.008, ctx.currentTime);
-      this.compressor.release.setValueAtTime(0.18, ctx.currentTime);
-
       this.masterFilter.connect(this.masterGain);
-      this.masterGain.connect(this.compressor);
-      this.compressor.connect(ctx.destination);
+      this.masterGain.connect(bus.bgmGain);
+
+      this.lobbyFilter = ctx.createBiquadFilter();
+      this.lobbyFilter.type = 'lowpass';
+      this.lobbyFilter.frequency.setValueAtTime(920, ctx.currentTime);
+      this.lobbyFilter.Q.setValueAtTime(0.7, ctx.currentTime);
+
+      this.lobbyGain = ctx.createGain();
+      this.lobbyGain.gain.setValueAtTime(0.0001, ctx.currentTime);
+      this.lobbyFilter.connect(this.lobbyGain);
+      this.lobbyGain.connect(bus.bgmGain);
 
       const bufLen = Math.max(1, Math.floor(ctx.sampleRate * 0.18));
       const buf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
@@ -964,17 +1080,23 @@
 
     setGameState(cfg) {
       if (!cfg) return;
-      const nextShouldPlay = Boolean(cfg.shouldPlay);
+      const nextMode = cfg.mode || (cfg.shouldPlay ? 'game' : 'off');
+      const nextShouldPlay = nextMode !== 'off' && cfg.shouldPlay !== false;
+      const modeChanged = this.mode !== nextMode;
       const restarting = !this.shouldPlay && nextShouldPlay;
+      this.mode = nextShouldPlay ? nextMode : 'off';
       this.shouldPlay = nextShouldPlay;
       this.level = Math.max(0, Math.min(4, cfg.level || 0));
-      this.bpm = Math.max(76, Math.min(165, cfg.bpm || 86));
-      this.filterHz = Math.max(700, Math.min(3800, cfg.filterHz || 1000));
+      this.bpm = Math.max(66, Math.min(165, cfg.bpm || (this.mode === 'lobby' ? 72 : 86)));
+      this.filterHz = Math.max(700, Math.min(3800, cfg.filterHz || (this.mode === 'lobby' ? 900 : 1000)));
       this.imminent = Boolean(cfg.imminent);
       this.finalTurn = Boolean(cfg.finalTurn);
 
-      if (restarting) {
+      if (restarting || modeChanged) {
         this.stepIndex = 0;
+        if (this.ctx) {
+          this.nextNoteTime = this.ctx.currentTime + 0.06;
+        }
       }
 
       if (this.ctx && this.masterFilter) {
@@ -995,8 +1117,11 @@
 
       const active =
         this.enabled &&
+        !audioBusState.muted &&
+        audioBusState.bgmVolume > 0 &&
         this.unlocked &&
         this.shouldPlay &&
+        this.mode !== 'off' &&
         !document.hidden;
 
       if (!active) {
@@ -1015,14 +1140,23 @@
 
     _startSchedulerAndFadeIn() {
       const ctx = this.ctx;
-      if (!ctx || !this.masterGain) return;
-      if (!this.enabled || !this.unlocked || !this.shouldPlay || document.hidden) return;
+      if (!ctx || !this.masterGain || !this.lobbyGain) return;
+      if (!this.enabled || audioBusState.muted || audioBusState.bgmVolume <= 0 || !this.unlocked || !this.shouldPlay || document.hidden) return;
 
-      const targetVol = Math.min(0.24, 0.16 + this.level * 0.018);
-      this.masterGain.gain.setTargetAtTime(targetVol, ctx.currentTime, 0.18);
+      const now = ctx.currentTime;
+      if (this.mode === 'lobby') {
+        // 부드러운 크로스페이드: 로비 채널 페이드 인, 인게임 채널 페이드 아웃
+        this.lobbyGain.gain.setTargetAtTime(0.16, now, 0.32);
+        this.masterGain.gain.setTargetAtTime(0.0001, now, 0.26);
+      } else if (this.mode === 'game') {
+        // 부드러운 크로스페이드: 인게임 채널 페이드 인, 로비 채널 페이드 아웃
+        const targetVol = Math.min(0.24, 0.16 + this.level * 0.018);
+        this.masterGain.gain.setTargetAtTime(targetVol, now, 0.34);
+        this.lobbyGain.gain.setTargetAtTime(0.0001, now, 0.26);
+      }
 
       if (this.timerId === null) {
-        this.nextNoteTime = ctx.currentTime + 0.06;
+        this.nextNoteTime = now + 0.06;
         this.timerId = setInterval(() => this._schedulerTick(), 30);
       }
     }
@@ -1032,19 +1166,22 @@
         clearInterval(this.timerId);
         this.timerId = null;
       }
-      if (this.ctx && this.masterGain) {
+      if (this.ctx) {
         const now = this.ctx.currentTime;
-        if (fadeOut) {
-          this.masterGain.gain.setTargetAtTime(0.0001, now, 0.1);
-        } else {
-          this.masterGain.gain.setValueAtTime(0.0001, now);
-        }
+        [this.masterGain, this.lobbyGain].forEach((g) => {
+          if (!g) return;
+          if (fadeOut) {
+            g.gain.setTargetAtTime(0.0001, now, 0.12);
+          } else {
+            g.gain.setValueAtTime(0.0001, now);
+          }
+        });
       }
     }
 
     _schedulerTick() {
       const ctx = this.ctx;
-      if (!ctx || !this.enabled || !this.shouldPlay || document.hidden) return;
+      if (!ctx || !this.enabled || audioBusState.muted || audioBusState.bgmVolume <= 0 || !this.shouldPlay || this.mode === 'off' || document.hidden) return;
       if (ctx.state !== 'running') return;
 
       if (ctx.currentTime - this.nextNoteTime > 0.35) {
@@ -1053,16 +1190,21 @@
 
       const lookahead = 0.12;
       while (this.nextNoteTime < ctx.currentTime + lookahead) {
-        this._scheduleStep(this.stepIndex, this.nextNoteTime);
+        if (this.mode === 'lobby') {
+          this._scheduleLobbyStep(this.stepIndex, this.nextNoteTime);
+        } else {
+          this._scheduleStep(this.stepIndex, this.nextNoteTime);
+        }
         const stepDur = 60 / this.bpm / 4;
         this.nextNoteTime += stepDur;
         this.stepIndex = (this.stepIndex + 1) % 64;
       }
     }
 
-    _playTone(time, freq, duration, type, peakGain, slideFreq = null) {
+    _playTone(time, freq, duration, type, peakGain, slideFreq = null, targetFilter = null) {
       const ctx = this.ctx;
-      if (!ctx || !this.masterFilter || peakGain <= 0) return;
+      const destFilter = targetFilter || this.masterFilter;
+      if (!ctx || !destFilter || peakGain <= 0) return;
 
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -1077,9 +1219,45 @@
       gain.gain.exponentialRampToValueAtTime(0.0001, time + duration);
 
       osc.connect(gain);
-      gain.connect(this.masterFilter);
+      gain.connect(destFilter);
       osc.start(time);
       osc.stop(time + duration + 0.02);
+    }
+
+    _scheduleLobbyStep(step, time) {
+      const bar = Math.floor(step / 16);
+      const s = step % 16;
+      const stepDur = 60 / this.bpm / 4;
+
+      // 잔잔한 로비 대기 코드 진행: Dm9 -> Bbmaj7 -> Fmaj7 -> Asus4
+      const lobbyPads = [
+        [146.83, 220.0, 261.63, 329.63],
+        [116.54, 174.61, 220.0, 293.66],
+        [174.61, 261.63, 329.63, 440.0],
+        [110.0, 164.81, 220.0, 293.66]
+      ];
+      const lobbyArps = [
+        [293.66, 329.63, 440.0, 523.25],
+        [293.66, 349.23, 440.0, 587.33],
+        [261.63, 329.63, 440.0, 523.25],
+        [220.0, 293.66, 329.63, 440.0]
+      ];
+      const pad = lobbyPads[bar];
+      const arp = lobbyArps[bar];
+
+      if (s === 0) {
+        this._playTone(time, pad[0], stepDur * 15.5, 'sine', 0.095, null, this.lobbyFilter);
+        this._playTone(time, pad[1], stepDur * 15.5, 'triangle', 0.042, null, this.lobbyFilter);
+        this._playTone(time, pad[3], stepDur * 14, 'sine', 0.036, null, this.lobbyFilter);
+      }
+
+      if (s === 0 || s === 4 || s === 8 || s === 12 || s === 14) {
+        const noteIdx = (Math.floor(s / 2) + bar) % arp.length;
+        this._playTone(time, arp[noteIdx], stepDur * 3.8, 'sine', s % 8 === 0 ? 0.055 : 0.04, null, this.lobbyFilter);
+      }
+      if (s === 6 || s === 10) {
+        this._playTone(time, arp[(s + bar) % arp.length] * 1.5, stepDur * 3.0, 'triangle', 0.025, null, this.lobbyFilter);
+      }
     }
 
     _playKick(time, punch) {
@@ -1262,7 +1440,14 @@
     returnLobbyBtn: document.getElementById('returnLobbyBtn'),
     mobileSoundQuickBtn: document.getElementById('mobileSoundQuickBtn'),
     mobileCodexQuickBtn: document.getElementById('mobileCodexQuickBtn'),
-    bgmQuickBtn: document.getElementById('bgmQuickBtn'),
+    audioMenuBtn: document.getElementById('audioMenuBtn'),
+    lobbyAudioBtn: document.getElementById('lobbyAudioBtn'),
+    audioPopover: document.getElementById('audioPopover'),
+    audioMuteToggleBtn: document.getElementById('audioMuteToggleBtn'),
+    bgmVolumeSlider: document.getElementById('bgmVolumeSlider'),
+    bgmVolumeValue: document.getElementById('bgmVolumeValue'),
+    sfxVolumeSlider: document.getElementById('sfxVolumeSlider'),
+    sfxVolumeValue: document.getElementById('sfxVolumeValue'),
     undoBtn: document.getElementById('undoBtn'),
     newGameBtn: document.getElementById('newGameBtn'),
     mobileActionInfoBar: document.getElementById('mobileActionInfoBar'),
@@ -1314,16 +1499,15 @@
     balanceHud: document.getElementById('balanceHud'),
     hudMapBadge: document.getElementById('hudMapBadge'),
     hudMapCountdown: document.getElementById('hudMapCountdown'),
-    hudSafeZone: document.getElementById('hudSafeZone'),
     hudShrinkCountdown: document.getElementById('hudShrinkCountdown'),
-    hudShrinkCount: document.getElementById('hudShrinkCount'),
-    hudTurnDir: document.getElementById('hudTurnDir'),
     hudTurnOrder: document.getElementById('hudTurnOrder'),
     hudJokerBadge: document.getElementById('hudJokerBadge'),
     hudMutantBadge: document.getElementById('hudMutantBadge'),
 
+    boardActionSlot: document.getElementById('boardActionSlot'),
+    boardActionIdle: document.getElementById('boardActionIdle'),
+    boardActionIdleText: document.getElementById('boardActionIdleText'),
     globalItemBanner: document.getElementById('globalItemBanner'),
-    closeGlobalBannerBtn: document.getElementById('closeGlobalBannerBtn'),
     globalItemPlayerBadge: document.getElementById('globalItemPlayerBadge'),
     globalItemIcon: document.getElementById('globalItemIcon'),
     globalItemTitle: document.getElementById('globalItemTitle'),
@@ -1638,13 +1822,11 @@
     dom.modeSelect.value = 'online3';
   }
 
-  let savedBgmEnabled = true;
+  let savedBgmEnabled = !audioBusState.muted && audioBusState.bgmVolume > 0;
   let savedLogCollapsed = false;
   let savedReduceMotion = false;
   let savedChatMuted = false;
   try {
-    const rawBgm = window.localStorage.getItem('omok_bgm_enabled');
-    if (rawBgm === 'false' || rawBgm === '0') savedBgmEnabled = false;
     const rawLogCol = window.localStorage.getItem('omok_log_collapsed_v1');
     if (rawLogCol === 'true' || rawLogCol === '1') savedLogCollapsed = true;
     const rawReduceMotion = window.localStorage.getItem('omok_reduce_motion_v1');
@@ -1654,6 +1836,12 @@
   } catch (_e) {}
   if (dom.reduceMotionToggle) {
     dom.reduceMotionToggle.checked = savedReduceMotion;
+  }
+  if (dom.soundToggle) {
+    dom.soundToggle.checked = !audioBusState.muted && audioBusState.sfxVolume > 0;
+  }
+  if (dom.bgmToggle) {
+    dom.bgmToggle.checked = savedBgmEnabled;
   }
 
   let savedChatPresets = ['한 수 잘 배웁니다!', '그건 못 참지 ㅋㅋ', '막을 수 있을까?'];
@@ -1696,7 +1884,7 @@
     traitsEnabled: dom.traitModeToggle ? dom.traitModeToggle.checked : true,
     renjuRule: dom.renjuToggle.checked,
     showMoveNumbers: dom.moveNumberToggle.checked,
-    soundEnabled: dom.soundToggle.checked,
+    soundEnabled: !audioBusState.muted && audioBusState.sfxVolume > 0,
     bgmEnabled: savedBgmEnabled,
     reduceMotion: savedReduceMotion,
     isGameLogCollapsed: savedLogCollapsed,
@@ -1751,6 +1939,8 @@
     noticeTimeoutId: null,
     isPending: false,
     globalBannerTimeoutId: null,
+    globalBannerActive: false,
+    lastShrinkWarnKey: '',
     reverseOverlayTimeoutId: null,
     turnFlashUntil: 0,
     turnFlashTimeoutId: null,
@@ -1837,8 +2027,10 @@
     destroyAnim: null,    // { r, c, prevStone, startTime, duration }
     barrierAnim: null,    // { cells, startTime, duration }
     reverseAnim: null,    // { turnDirection, startTime, duration }
-    particles: [],        // [{ x, y, vx, vy, r, color, startTime, duration }]
+    particles: [],        // [{ x, y, vx, vy, r, color, startTime, duration, shape?, rot?, vrot?, w?, h? }]
+    itemShockwaves: [],   // [{ r, c, color, overclocked, startTime, duration }]
     boardShakeUntil: 0,
+    boardShakeDuration: 120,
     boardShakeAmp: 0,
     gearAnim: null,       // { center, beforeCells, startTime, duration }
     laserAnim: null,      // { cells, anchor, startTime, duration }
@@ -1916,20 +2108,146 @@
 
   const bgm = new AdaptiveBGM();
   bgm.setEnabled(state.bgmEnabled);
-  if (dom.bgmToggle) {
-    dom.bgmToggle.checked = state.bgmEnabled;
+
+  function syncAudioUI() {
+    const sfxActive = !audioBusState.muted && audioBusState.sfxVolume > 0;
+    const bgmActive = !audioBusState.muted && audioBusState.bgmVolume > 0;
+    const allMuted = audioBusState.muted || (!sfxActive && !bgmActive);
+
+    state.soundEnabled = sfxActive;
+    state.bgmEnabled = bgmActive;
+    soundFX.enabled = sfxActive;
+    bgm.enabled = bgmActive;
+
+    if (dom.soundToggle) dom.soundToggle.checked = sfxActive;
+    if (dom.bgmToggle) dom.bgmToggle.checked = bgmActive;
+
+    if (dom.mobileSoundQuickBtn) {
+      dom.mobileSoundQuickBtn.classList.toggle('is-muted', !sfxActive);
+      dom.mobileSoundQuickBtn.textContent = sfxActive ? '🔊 효과음' : '🔇 음소거';
+      dom.mobileSoundQuickBtn.setAttribute('aria-pressed', String(sfxActive));
+    }
+
+    if (dom.audioMenuBtn) {
+      dom.audioMenuBtn.classList.toggle('is-muted', allMuted);
+      dom.audioMenuBtn.textContent = allMuted ? '🔇' : '🔊';
+      dom.audioMenuBtn.setAttribute('aria-pressed', String(!allMuted));
+    }
+
+    if (dom.lobbyAudioBtn) {
+      dom.lobbyAudioBtn.classList.toggle('is-muted', allMuted);
+      dom.lobbyAudioBtn.textContent = allMuted ? '🔇 음소거' : '🔊 사운드';
+      dom.lobbyAudioBtn.setAttribute('aria-pressed', String(!allMuted));
+    }
+
+    if (dom.audioMuteToggleBtn) {
+      dom.audioMuteToggleBtn.classList.toggle('is-muted', audioBusState.muted);
+      dom.audioMuteToggleBtn.textContent = audioBusState.muted ? '🔇 음소거 해제' : '🔊 전체 음소거';
+      dom.audioMuteToggleBtn.setAttribute('aria-pressed', String(audioBusState.muted));
+    }
+
+    if (dom.bgmVolumeSlider) {
+      const bgmPct = Math.round(audioBusState.bgmVolume * 100);
+      dom.bgmVolumeSlider.value = String(bgmPct);
+      if (dom.bgmVolumeValue) dom.bgmVolumeValue.textContent = `${bgmPct}%`;
+    }
+
+    if (dom.sfxVolumeSlider) {
+      const sfxPct = Math.round(audioBusState.sfxVolume * 100);
+      dom.sfxVolumeSlider.value = String(sfxPct);
+      if (dom.sfxVolumeValue) dom.sfxVolumeValue.textContent = `${sfxPct}%`;
+    }
   }
-  if (dom.bgmQuickBtn) {
-    dom.bgmQuickBtn.classList.toggle('is-muted', !state.bgmEnabled);
-    dom.bgmQuickBtn.textContent = state.bgmEnabled ? '🎵 BGM' : '🔇 BGM';
-    dom.bgmQuickBtn.setAttribute('aria-pressed', String(state.bgmEnabled));
+
+  function applyAudioSettingsChange() {
+    saveAudioPrefsToStorage();
+    applyAudioBusGain();
+    syncAudioUI();
+    bgm.setEnabled(!audioBusState.muted && audioBusState.bgmVolume > 0);
+    if (!audioBusState.muted) {
+      bgm.unlock();
+    }
+    syncBgmWithGameState();
+  }
+
+  function setAudioMuted(muted) {
+    audioBusState.muted = Boolean(muted);
+    applyAudioSettingsChange();
+  }
+
+  function setBgmVolume(vol) {
+    const clamped = Math.max(0, Math.min(1, Number(vol) || 0));
+    audioBusState.bgmVolume = clamped;
+    if (clamped > 0 && audioBusState.muted) {
+      audioBusState.muted = false;
+    }
+    applyAudioSettingsChange();
+  }
+
+  function setSfxVolume(vol) {
+    const clamped = Math.max(0, Math.min(1, Number(vol) || 0));
+    audioBusState.sfxVolume = clamped;
+    if (clamped > 0 && audioBusState.muted) {
+      audioBusState.muted = false;
+    }
+    applyAudioSettingsChange();
+  }
+
+  let activeAudioPopoverAnchor = null;
+
+  function positionAudioPopover(anchorEl) {
+    if (!dom.audioPopover || !anchorEl) return;
+    const rect = anchorEl.getBoundingClientRect();
+    const popRect = dom.audioPopover.getBoundingClientRect();
+    const popW = popRect.width || 268;
+    const popH = popRect.height || 148;
+    let left = rect.right - popW;
+    left = Math.max(12, Math.min(window.innerWidth - popW - 12, left));
+    let top = rect.bottom + 8;
+    if (top + popH > window.innerHeight - 12) {
+      top = Math.max(12, rect.top - popH - 8);
+    }
+    dom.audioPopover.style.left = `${Math.round(left)}px`;
+    dom.audioPopover.style.top = `${Math.round(top)}px`;
+  }
+
+  function openAudioPopover(anchorEl) {
+    if (!dom.audioPopover) return;
+    syncAudioUI();
+    activeAudioPopoverAnchor = anchorEl || dom.audioMenuBtn || dom.lobbyAudioBtn;
+    dom.audioPopover.classList.remove('hidden');
+    if (dom.audioMenuBtn) dom.audioMenuBtn.setAttribute('aria-expanded', 'true');
+    if (dom.lobbyAudioBtn) dom.lobbyAudioBtn.setAttribute('aria-expanded', 'true');
+    positionAudioPopover(activeAudioPopoverAnchor);
+    bgm.unlock();
+  }
+
+  function closeAudioPopover() {
+    if (!dom.audioPopover) return;
+    dom.audioPopover.classList.add('hidden');
+    activeAudioPopoverAnchor = null;
+    if (dom.audioMenuBtn) dom.audioMenuBtn.setAttribute('aria-expanded', 'false');
+    if (dom.lobbyAudioBtn) dom.lobbyAudioBtn.setAttribute('aria-expanded', 'false');
+  }
+
+  function toggleAudioPopover(anchorEl) {
+    if (!dom.audioPopover) return;
+    const isHidden = dom.audioPopover.classList.contains('hidden');
+    if (isHidden || (anchorEl && activeAudioPopoverAnchor !== anchorEl)) {
+      openAudioPopover(anchorEl);
+    } else {
+      closeAudioPopover();
+    }
   }
 
   function computeBgmIntensity() {
     const onlineWaiting =
       isOnlineMode() && (!state.online.room || state.online.room.phase === 'waiting');
-    if (onlineWaiting || game.gameOver) {
-      return { shouldPlay: false, level: 0, bpm: 86, filterHz: 950, imminent: false, finalTurn: false };
+    if (state.startLobbyOpen || onlineWaiting) {
+      return { shouldPlay: true, mode: 'lobby', level: 0, bpm: 72, filterHz: 900, imminent: false, finalTurn: false };
+    }
+    if (game.gameOver) {
+      return { shouldPlay: false, mode: 'off', level: 0, bpm: 86, filterHz: 950, imminent: false, finalTurn: false };
     }
 
     if (game.isBalanceActive()) {
@@ -1958,14 +2276,14 @@
         3600,
         950 + shrinks * 330 + Math.min(320, (game.moveCount || 0) * 10) + (imminent ? 420 : 0)
       );
-      return { shouldPlay: true, level, bpm, filterHz, imminent, finalTurn };
+      return { shouldPlay: true, mode: 'game', level, bpm, filterHz, imminent, finalTurn };
     }
 
     const mc = game.moveCount || 0;
     const level = mc >= 35 ? 2 : (mc >= 15 ? 1 : 0);
     const bpm = [86, 102, 116][level];
     const filterHz = Math.min(3200, 950 + mc * 32);
-    return { shouldPlay: true, level, bpm, filterHz, imminent: false, finalTurn: false };
+    return { shouldPlay: true, mode: 'game', level, bpm, filterHz, imminent: false, finalTurn: false };
   }
 
   function syncBgmWithGameState() {
@@ -1973,23 +2291,14 @@
   }
 
   function setBgmEnabled(enabled) {
-    state.bgmEnabled = Boolean(enabled);
-    if (dom.bgmToggle) {
-      dom.bgmToggle.checked = state.bgmEnabled;
+    const nextEnabled = Boolean(enabled);
+    if (nextEnabled) {
+      if (audioBusState.muted) audioBusState.muted = false;
+      if (audioBusState.bgmVolume <= 0) audioBusState.bgmVolume = 0.7;
+    } else {
+      audioBusState.bgmVolume = 0;
     }
-    if (dom.bgmQuickBtn) {
-      dom.bgmQuickBtn.classList.toggle('is-muted', !state.bgmEnabled);
-      dom.bgmQuickBtn.textContent = state.bgmEnabled ? '🎵 BGM' : '🔇 BGM';
-      dom.bgmQuickBtn.setAttribute('aria-pressed', String(state.bgmEnabled));
-    }
-    try {
-      window.localStorage.setItem('omok_bgm_enabled', String(state.bgmEnabled));
-    } catch (_e) {}
-    bgm.setEnabled(state.bgmEnabled);
-    if (state.bgmEnabled) {
-      bgm.unlock();
-      syncBgmWithGameState();
-    }
+    applyAudioSettingsChange();
   }
 
   const game = new OmokGame({
@@ -2355,8 +2664,68 @@
     return true;
   }
 
+  function syncBoardActionSlot() {
+    if (!dom.boardActionSlot) return;
+    const promptVisible = Boolean(dom.itemPromptBanner && !dom.itemPromptBanner.classList.contains('hidden'));
+    const personalVisible = Boolean(!promptVisible && dom.personalAlertBanner && !dom.personalAlertBanner.classList.contains('hidden'));
+    const bannerVisible = Boolean(!promptVisible && !personalVisible && state.globalBannerActive && dom.globalItemBanner);
+
+    if (dom.personalAlertBanner && promptVisible) {
+      dom.personalAlertBanner.classList.add('hidden');
+    }
+    if (dom.globalItemBanner) {
+      dom.globalItemBanner.classList.toggle('hidden', !bannerVisible);
+    }
+    if (dom.boardActionIdle) {
+      const idleVisible = !promptVisible && !personalVisible && !bannerVisible;
+      dom.boardActionIdle.classList.toggle('hidden', !idleVisible);
+      if (idleVisible && dom.boardActionIdleText) {
+        if (game.gameOver) {
+          dom.boardActionIdleText.textContent = '대국이 종료되었습니다. 다시 하기로 새 판을 시작하세요.';
+        } else if (isWatchMode()) {
+          dom.boardActionIdleText.textContent = state.isWatchPaused ? 'AI 관전이 일시정지되었습니다.' : 'AI 대국 관전 중...';
+        } else if (isMyDedicatedTurn()) {
+          dom.boardActionIdleText.textContent = '내 차례 · 원하는 교차점에 착수하거나 보유 아이템을 사용하세요.';
+        } else if (isAIPlayer(getActiveTurnPlayer())) {
+          dom.boardActionIdleText.textContent = `${getPlayerNickname(getActiveTurnPlayer())} AI가 다음 수를 계산 중입니다...`;
+        } else {
+          dom.boardActionIdleText.textContent = `${getPlayerNickname(getActiveTurnPlayer())}님 차례 대기 중...`;
+        }
+      }
+    }
+  }
+
+  function maybeNotifyShrinkWarning(hasImportantBanner = false) {
+    if (!game || typeof game.isBalanceActive !== 'function' || !game.isBalanceActive() || game.gameOver) return;
+    if (game.turnsUntilShrink !== 3 && game.turnsUntilShrink !== 1) return;
+    const warnKey = `${game.shrinkCount}:${game.turnsUntilShrink}`;
+    if (state.lastShrinkWarnKey === warnKey) return;
+    state.lastShrinkWarnKey = warnKey;
+    if (hasImportantBanner) return;
+    showGlobalItemBanner({
+      theme: 'shrink',
+      kind: 'shrink',
+      icon: '⚠️',
+      title: game.turnsUntilShrink === 1 ? '구역 축소 임박!' : '구역 축소 경고',
+      summary: game.turnsUntilShrink === 1
+        ? '다음 턴 구역 축소 및 오래된 돌 삭제가 진행됩니다!'
+        : `구역 축소까지 ${game.turnsUntilShrink}턴 남았습니다.`
+    });
+  }
+
   function showGlobalItemBanner(banner) {
     if (!banner || !dom.globalItemBanner) return;
+
+    if (banner.kind === 'activating') {
+      if (banner.actor) {
+        const viewerNow = getViewerColor();
+        const isOtherPlayer = viewerNow !== banner.actor || isAIPlayer(banner.actor);
+        if (isOtherPlayer) {
+          soundFX.playOpponentItemAlert(Boolean(banner.overclocked));
+        }
+      }
+      return;
+    }
 
     if (state.globalBannerTimeoutId !== null) {
       clearTimeout(state.globalBannerTimeoutId);
@@ -2366,28 +2735,42 @@
     const theme = banner.theme || (
       banner.kind === 'shrink'
         ? 'shrink'
-        : (banner.kind === 'expire'
-            ? 'expire'
-            : (banner.kind === 'trait'
-                ? 'trait'
-                : (banner.itemType === 'reverse_turn' ? 'reverse' : 'item')))
+        : (banner.kind === 'map'
+            ? 'map'
+            : (banner.kind === 'warn'
+                ? 'warn'
+                : (banner.kind === 'expire'
+                    ? 'expire'
+                    : (banner.kind === 'trait'
+                        ? 'trait'
+                        : (banner.itemType === 'reverse_turn' ? 'reverse' : 'item')))))
     );
     dom.globalItemBanner.classList.remove(
       'theme-shrink',
+      'theme-warn',
+      'theme-map',
       'theme-reverse',
       'theme-item',
       'theme-expire',
       'theme-trait',
       'theme-overdrive',
+      'actor-black',
+      'actor-white',
+      'actor-blue',
       'is-alert-pulse'
     );
     dom.globalItemBanner.classList.add(`theme-${theme}`);
+    if (banner.actor && PLAYER_META[banner.actor]) {
+      dom.globalItemBanner.classList.add(`actor-${PLAYER_META[banner.actor].colorName}`);
+    }
     dom.globalItemBanner.classList.toggle('is-overclocked', Boolean(banner.overclocked));
 
+    let titleText = '';
     if (!banner.actor) {
       if (dom.globalItemPlayerBadge) dom.globalItemPlayerBadge.classList.add('hidden');
       dom.globalItemIcon.textContent = banner.icon || banner.itemIcon || '🌀';
-      dom.globalItemTitle.textContent = banner.title || '';
+      titleText = banner.title || '';
+      dom.globalItemTitle.textContent = titleText;
       dom.globalItemSummary.textContent = banner.summary || '';
     } else {
       const pMeta = PLAYER_META[banner.actor];
@@ -2395,36 +2778,27 @@
       if (dom.globalItemPlayerBadge) dom.globalItemPlayerBadge.classList.remove('hidden');
       setStoneBadgeClass(dom.globalItemPlayerBadge, pMeta.colorName);
       dom.globalItemIcon.textContent = banner.itemIcon || '✨';
-      const ocBadgePrefix = banner.overclocked
-        ? (banner.kind === 'used' ? '[⚡ 오버클럭 발동] ' : '[⚡ 오버클럭] ')
-        : '';
-      let titleText = '';
+      const ocBadgePrefix = banner.overclocked ? '⚡ ' : '';
       if (banner.title) {
         titleText = banner.title;
       } else if (banner.kind === 'trait') {
-        titleText = `${banner.itemIcon || '✨'} [${pMeta.short} · ${banner.actorName}] ${banner.itemName} 발동!`;
+        titleText = `[${pMeta.short} · ${banner.actorName}] ${banner.itemName} 발동`;
       } else if (banner.kind === 'acquired') {
         titleText = banner.slot === 'overclock'
-          ? `⚡ [${pMeta.short} · ${banner.actorName}] [${banner.itemName}] 오버클럭 진입!`
-          : `[${pMeta.short} · ${banner.actorName}] [${banner.itemName}] 보관!`;
-      } else if (banner.kind === 'activating') {
-        titleText = `${ocBadgePrefix}[${pMeta.short} · ${banner.actorName}] [${banner.itemName}] 준비 중!`;
+          ? `⚡ [${pMeta.short}] ${banner.itemName} 오버클럭 보관`
+          : `[${pMeta.short}] ${banner.itemName} 획득`;
       } else {
-        titleText = `${ocBadgePrefix}[${pMeta.short} · ${banner.actorName}]님이 [${banner.itemName}] 사용!`;
+        titleText = `${ocBadgePrefix}[${pMeta.short}] ${banner.itemName} 발동`;
       }
       dom.globalItemTitle.textContent = titleText;
       dom.globalItemSummary.textContent = banner.summary || '';
-
-      const viewerNow = getViewerColor();
-      const isOtherPlayer = viewerNow !== banner.actor || isAIPlayer(banner.actor);
-      if (banner.kind === 'activating' && isOtherPlayer) {
-        soundFX.playOpponentItemAlert(Boolean(banner.overclocked));
-      }
     }
+    dom.globalItemBanner.title = [titleText, banner.summary || ''].filter(Boolean).join(' · ');
 
+    state.globalBannerActive = true;
     dom.globalItemBanner.classList.add('hidden');
     void dom.globalItemBanner.offsetWidth;
-    dom.globalItemBanner.classList.remove('hidden');
+    syncBoardActionSlot();
     dom.globalItemBanner.classList.add('is-alert-pulse');
 
     if (dom.globalBannerGauge) {
@@ -2435,14 +2809,16 @@
 
     state.globalBannerTimeoutId = setTimeout(() => {
       state.globalBannerTimeoutId = null;
+      state.globalBannerActive = false;
       if (dom.globalItemBanner) {
         dom.globalItemBanner.classList.add('hidden');
-        dom.globalItemBanner.classList.remove('is-overclocked', 'is-alert-pulse');
+        dom.globalItemBanner.classList.remove('is-overclocked', 'is-alert-pulse', 'actor-black', 'actor-white', 'actor-blue');
       }
       if (dom.globalBannerGauge) {
         dom.globalBannerGauge.classList.remove('is-running');
       }
-    }, 8000);
+      syncBoardActionSlot();
+    }, 2500);
   }
 
   function hideGlobalItemBanner() {
@@ -2450,13 +2826,15 @@
       clearTimeout(state.globalBannerTimeoutId);
       state.globalBannerTimeoutId = null;
     }
+    state.globalBannerActive = false;
     if (dom.globalItemBanner) {
       dom.globalItemBanner.classList.add('hidden');
-      dom.globalItemBanner.classList.remove('is-overclocked', 'is-alert-pulse');
+      dom.globalItemBanner.classList.remove('is-overclocked', 'is-alert-pulse', 'actor-black', 'actor-white', 'actor-blue');
     }
     if (dom.globalBannerGauge) {
       dom.globalBannerGauge.classList.remove('is-running');
     }
+    syncBoardActionSlot();
   }
 
   function triggerTurnDirectionFlash() {
@@ -2608,23 +2986,14 @@
     }
 
     if (res.awaitingItemTarget && activePickedType) {
-      if (activePickedType === 'mimic_box' && actor !== getViewerColor()) {
-        return null;
+      if (activePickedType !== 'mimic_box' || actor === getViewerColor()) {
+        const isOther = getViewerColor() !== actor || isAIPlayer(actor);
+        if (isOther) {
+          const isActivatingOc = Boolean(res.overclocked || (res.pendingItem && res.pendingItem.bonusFreeAction));
+          soundFX.playOpponentItemAlert(isActivatingOc);
+        }
       }
-      const meta = ITEM_META[activePickedType];
-      if (!meta) return null;
-      const isActivatingOc = Boolean(res.overclocked || (res.pendingItem && res.pendingItem.bonusFreeAction));
-      return {
-        actor,
-        actorName,
-        itemType: activePickedType,
-        itemName: meta.name,
-        itemIcon: meta.icon,
-        kind: 'activating',
-        sourceSlot: res.sourceSlot || 'normal',
-        overclocked: isActivatingOc,
-        summary: `${isActivatingOc ? '⚡ [오버클럭] ' : ''}${meta.icon} ${meta.name} 사용! 대상을 고르고 있습니다.`
-      };
+      return null;
     }
 
     if (res.itemEvent) {
@@ -3499,6 +3868,7 @@
       dom.personalAlertBanner.classList.add('hidden');
       dom.personalAlertBanner.classList.remove('alert-forced');
       state.lastAlertSoundKey = '';
+      syncBoardActionSlot();
       return;
     }
 
@@ -3506,6 +3876,7 @@
     dom.personalAlertBanner.classList.add('alert-forced');
     dom.personalAlertIcon.textContent = '⚠️';
     dom.personalAlertText.textContent = forcedText;
+    syncBoardActionSlot();
 
     const alertKey = `${game.moveCount}_${game.currentPlayer}_${game.turnDirection}_${viewerColor}_F`;
     if (state.lastAlertSoundKey !== alertKey) {
@@ -3544,6 +3915,7 @@
       state.barrierAnim ||
       state.reverseAnim ||
       state.particles.length > 0 ||
+      state.itemShockwaves.length > 0 ||
       now < state.boardShakeUntil ||
       state.laserAnim ||
       state.infectAnim ||
@@ -3558,6 +3930,7 @@
       state.fogRevealAnims.length > 0 ||
       Boolean(state.overclockBaton) ||
       Boolean(state.codex && state.codex.isOpen) ||
+      Boolean(!state.reduceMotion && !state.startLobbyOpen && game && !game.gameOver && game.lastMove) ||
       Boolean(
         game &&
         typeof game.isBalanceActive === 'function' &&
@@ -3627,8 +4000,104 @@
 
   function triggerBoardShake(ampPx, durationMs) {
     if (state.reduceMotion) return;
-    state.boardShakeAmp = Math.max(state.boardShakeAmp || 0, ampPx);
-    state.boardShakeUntil = Math.max(state.boardShakeUntil || 0, performance.now() + durationMs);
+    const now = performance.now();
+    const dur = Math.max(60, durationMs || 120);
+    if (now >= (state.boardShakeUntil || 0)) {
+      state.boardShakeAmp = ampPx;
+      state.boardShakeDuration = dur;
+    } else {
+      state.boardShakeAmp = Math.max(state.boardShakeAmp || 0, ampPx);
+      state.boardShakeDuration = Math.max(state.boardShakeDuration || 120, dur);
+    }
+    state.boardShakeUntil = Math.max(state.boardShakeUntil || 0, now + dur);
+  }
+
+  function spawnItemShockwave(r, c, colorHex, overclocked = false) {
+    if (!Number.isInteger(r) || !Number.isInteger(c)) return;
+    if (state.reduceMotion) return;
+    if (state.itemShockwaves.length >= 12) {
+      state.itemShockwaves.shift();
+    }
+    state.itemShockwaves.push({
+      r,
+      c,
+      color: colorHex || '#F59E0B',
+      overclocked: Boolean(overclocked),
+      startTime: performance.now(),
+      duration: overclocked ? 560 : 440
+    });
+  }
+
+  function spawnItemFragmentParticles(r, c, colors, count = 10, speedMult = 1) {
+    if (!Number.isInteger(r) || !Number.isInteger(c)) return;
+    if (state.reduceMotion) return;
+    const pt = gridToPixel(r, c);
+    const now = performance.now();
+    const cell = state.cellSize || 28;
+    const palette = Array.isArray(colors) && colors.length > 0 ? colors : ['#F59E0B', '#FDE68A', '#FFFFFF'];
+    for (let i = 0; i < count; i++) {
+      if (state.particles.length >= 72) {
+        state.particles.shift();
+      }
+      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.42;
+      const spd = cell * (1.8 + Math.random() * 2.6) * speedMult;
+      const size = Math.max(2.2, cell * (0.09 + Math.random() * 0.08));
+      state.particles.push({
+        x: pt.x,
+        y: pt.y,
+        vx: Math.cos(angle) * spd,
+        vy: Math.sin(angle) * spd - cell * 0.25,
+        r: size,
+        w: size * 1.45,
+        h: size * 0.65,
+        rot: angle + (Math.random() - 0.5) * 0.8,
+        vrot: (Math.random() - 0.5) * 14,
+        shape: 'shard',
+        color: palette[i % palette.length],
+        startTime: now,
+        duration: 280 + Math.random() * 140
+      });
+    }
+  }
+
+  function renderItemShockwavesLayer(rc, list) {
+    if (!Array.isArray(list) || list.length === 0) {
+      return { list: [], keepAnimating: false };
+    }
+    const { ctx, cell, now } = rc;
+    const alive = [];
+    ctx.save();
+    for (let i = 0; i < list.length; i++) {
+      const sw = list[i];
+      const elapsed = now - sw.startTime;
+      if (elapsed >= sw.duration) continue;
+      alive.push(sw);
+      const t = Math.max(0, Math.min(1, elapsed / sw.duration));
+      const easeOut = 1 - Math.pow(1 - t, 3);
+      const pt = gridToPixel(sw.r, sw.c);
+      const maxRadius = cell * (sw.overclocked ? 2.6 : 1.95);
+      const radius = cell * 0.28 + maxRadius * easeOut;
+      const alpha = Math.max(0, 0.82 * Math.pow(1 - t, 1.35));
+
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = sw.color || '#F59E0B';
+      ctx.lineWidth = Math.max(1.4, cell * (sw.overclocked ? 0.11 : 0.085) * (1 - 0.55 * t));
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, radius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      if (t < 0.72) {
+        const innerT = t / 0.72;
+        const innerRad = cell * 0.18 + maxRadius * 0.58 * (1 - Math.pow(1 - innerT, 2));
+        ctx.globalAlpha = Math.max(0, 0.48 * (1 - innerT));
+        ctx.lineWidth = Math.max(1.0, cell * 0.048);
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, innerRad, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+    return { list: alive, keepAnimating: alive.length > 0 };
   }
 
   function cancelRenderLoop() {
@@ -3906,9 +4375,15 @@
 
   function drawStoneBodyToCtx(ctx, cx, cy, radius, player, includeShadow = true) {
     if (includeShadow) {
+      // 2층 접지 오프셋 원 (shadowBlur/shadowColor 미사용)
       ctx.beginPath();
-      ctx.arc(cx + radius * 0.08, cy + radius * 0.12, radius * 0.98, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(30, 32, 40, 0.15)';
+      ctx.arc(cx + radius * 0.11, cy + radius * 0.15, radius * 1.02, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(20, 24, 34, 0.16)';
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(cx + radius * 0.05, cy + radius * 0.08, radius * 0.96, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(15, 18, 28, 0.22)';
       ctx.fill();
     }
 
@@ -3916,29 +4391,32 @@
     ctx.arc(cx, cy, radius, 0, Math.PI * 2);
 
     const grad = ctx.createRadialGradient(
-      cx - radius * 0.3,
-      cy - radius * 0.32,
-      radius * 0.08,
-      cx,
-      cy,
-      radius * 1.05
+      cx - radius * 0.32,
+      cy - radius * 0.34,
+      radius * 0.06,
+      cx + radius * 0.06,
+      cy + radius * 0.08,
+      radius * 1.06
     );
 
     if (player === BLACK) {
-      // Matte Charcoal (#262932) + subtle top highlight
-      grad.addColorStop(0, '#4E5362');
-      grad.addColorStop(0.38, '#262932');
-      grad.addColorStop(1, '#181A20');
+      // 입체감 있는 매트 차콜 흑돌 4단계 그라데이션
+      grad.addColorStop(0, '#636B7E');
+      grad.addColorStop(0.26, '#373C49');
+      grad.addColorStop(0.68, '#21242D');
+      grad.addColorStop(1, '#111318');
     } else if (player === WHITE) {
-      // Pearl White (#FFFFFF) + clean soft contour
+      // 펄 화이트 백돌 4단계 그라데이션
       grad.addColorStop(0, '#FFFFFF');
-      grad.addColorStop(0.68, '#F7F8FA');
-      grad.addColorStop(1, '#E6EAF0');
+      grad.addColorStop(0.52, '#F9FAFC');
+      grad.addColorStop(0.84, '#E5EAF2');
+      grad.addColorStop(1, '#C7D0DD');
     } else if (player === BLUE) {
-      // Pastel Cobalt Blue (#4C8EDA)
-      grad.addColorStop(0, '#85B8F0');
-      grad.addColorStop(0.45, '#4C8EDA');
-      grad.addColorStop(1, '#316EB5');
+      // 코발트 블루 청돌 4단계 그라데이션
+      grad.addColorStop(0, '#AED4FF');
+      grad.addColorStop(0.34, '#5A9BE6');
+      grad.addColorStop(0.76, '#3B7AC4');
+      grad.addColorStop(1, '#245594');
     } else if (player === FOG_STONE) {
       // Fog Forest Masked Unknown Stone ('?')
       grad.addColorStop(0, '#CBD5E1');
@@ -3951,15 +4429,41 @@
 
     ctx.lineWidth = player === WHITE ? Math.max(1.1, radius * 0.075) : (player === FOG_STONE ? Math.max(1.4, radius * 0.085) : Math.max(0.8, radius * 0.055));
     if (player === BLACK) {
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
     } else if (player === WHITE) {
-      ctx.strokeStyle = '#CBD2D9';
+      ctx.strokeStyle = '#C4CDD8';
     } else if (player === FOG_STONE) {
       ctx.strokeStyle = 'rgba(51, 65, 85, 0.85)';
     } else {
-      ctx.strokeStyle = 'rgba(43, 108, 176, 0.42)';
+      ctx.strokeStyle = 'rgba(36, 85, 148, 0.48)';
     }
     ctx.stroke();
+
+    if (player === BLACK || player === WHITE || player === BLUE) {
+      // 좌상단 하이라이트 스페큘러 + 우하단 반사 림
+      ctx.beginPath();
+      ctx.ellipse(
+        cx - radius * 0.31,
+        cy - radius * 0.33,
+        Math.max(1.2, radius * 0.2),
+        Math.max(0.9, radius * 0.12),
+        -Math.PI / 4,
+        0,
+        Math.PI * 2
+      );
+      ctx.fillStyle = player === WHITE
+        ? 'rgba(255, 255, 255, 0.85)'
+        : (player === BLUE ? 'rgba(224, 242, 254, 0.46)' : 'rgba(255, 255, 255, 0.2)');
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, Math.max(1, radius * 0.88), Math.PI * 0.15, Math.PI * 0.42);
+      ctx.strokeStyle = player === WHITE
+        ? 'rgba(255, 255, 255, 0.65)'
+        : (player === BLUE ? 'rgba(147, 197, 253, 0.32)' : 'rgba(148, 163, 184, 0.22)');
+      ctx.lineWidth = Math.max(0.8, radius * 0.055);
+      ctx.stroke();
+    }
 
     if (player === FOG_STONE) {
       ctx.beginPath();
@@ -4176,6 +4680,14 @@
     const rect = dom.canvas.getBoundingClientRect();
     const cssSize = Math.max(240, Math.floor(Math.min(rect.width, rect.height) || rect.width || 560));
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
+
+    if (dom.boardFrame) {
+      const frameWidth = Math.round(dom.boardFrame.getBoundingClientRect().width || 0);
+      const boardStageEl = dom.boardFrame.closest('.board-stage');
+      if (boardStageEl && frameWidth >= 240) {
+        boardStageEl.style.setProperty('--board-frame-width', `${frameWidth}px`);
+      }
+    }
 
     state.cssSize = cssSize;
     state.dpr = dpr;
@@ -7114,11 +7626,7 @@
   }
 
   function updateSoundQuickButtons() {
-    if (dom.mobileSoundQuickBtn) {
-      dom.mobileSoundQuickBtn.classList.toggle('is-muted', !state.soundEnabled);
-      dom.mobileSoundQuickBtn.textContent = state.soundEnabled ? '🔊 효과음' : '🔇 음소거';
-      dom.mobileSoundQuickBtn.setAttribute('aria-pressed', String(state.soundEnabled));
-    }
+    syncAudioUI();
   }
 
   function drawAlkkagiSlingshotGuide(ctx, now, cell, size) {
@@ -7253,12 +7761,15 @@
     let keepAnimating = false;
     if (now < state.boardShakeUntil && !state.reduceMotion) {
       keepAnimating = true;
-      const remainRatio = Math.min(1, (state.boardShakeUntil - now) / 220);
-      const amp = (state.boardShakeAmp || 4) * remainRatio;
+      const shakeDur = Math.max(60, state.boardShakeDuration || 120);
+      const remainRatio = Math.max(0, Math.min(1, (state.boardShakeUntil - now) / shakeDur));
+      const amp = (state.boardShakeAmp || 3.4) * remainRatio * remainRatio;
       ctx.translate(
-        Math.sin(now * 0.13) * amp,
-        Math.cos(now * 0.17) * amp
+        Math.sin(now * 0.16) * amp,
+        Math.cos(now * 0.21) * amp
       );
+    } else if (state.boardShakeAmp) {
+      state.boardShakeAmp = 0;
     }
 
     const activeMapId = getActiveMapId();
@@ -10551,14 +11062,38 @@
           ctx.fillText(label, pt.x, pt.y + 0.5);
 
           if (isLast) {
+            const pulse = state.reduceMotion ? 0.5 : (0.5 + 0.5 * Math.sin(now * 0.0055));
+            const innerColor = stone === WHITE ? '#D97706' : '#FCD34D';
+            const outerAlpha = 0.28 + (1 - pulse) * 0.36;
             ctx.beginPath();
-            ctx.arc(pt.x, pt.y, stoneRadius * 0.9, 0, Math.PI * 2);
-            ctx.strokeStyle = '#F5B041';
-            ctx.lineWidth = Math.max(1.8, stoneRadius * 0.14);
+            ctx.arc(pt.x, pt.y, stoneRadius * (1.03 + pulse * 0.16), 0, Math.PI * 2);
+            ctx.strokeStyle = `rgba(245, 158, 11, ${outerAlpha.toFixed(3)})`;
+            ctx.lineWidth = Math.max(1.4, stoneRadius * 0.085);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, stoneRadius * (0.82 + (1 - pulse) * 0.06), 0, Math.PI * 2);
+            ctx.strokeStyle = innerColor;
+            ctx.lineWidth = Math.max(1.7, stoneRadius * 0.12);
             ctx.stroke();
           }
         } else if (isLast && !(expiringInfo && game.turnsUntilShrink === 1)) {
-          const dR = Math.max(3, stoneRadius * 0.25);
+          const pulse = state.reduceMotion ? 0.5 : (0.5 + 0.5 * Math.sin(now * 0.0055));
+          const innerColor = stone === WHITE ? '#D97706' : '#FCD34D';
+          const outerAlpha = 0.3 + (1 - pulse) * 0.38;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, stoneRadius * (1.03 + pulse * 0.16), 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(245, 158, 11, ${outerAlpha.toFixed(3)})`;
+          ctx.lineWidth = Math.max(1.4, stoneRadius * 0.085);
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, stoneRadius * (0.82 + (1 - pulse) * 0.06), 0, Math.PI * 2);
+          ctx.strokeStyle = innerColor;
+          ctx.lineWidth = Math.max(1.7, stoneRadius * 0.115);
+          ctx.stroke();
+
+          const dR = Math.max(3, stoneRadius * 0.24);
           ctx.beginPath();
           ctx.moveTo(pt.x, pt.y - dR);
           ctx.lineTo(pt.x + dR, pt.y);
@@ -10567,6 +11102,9 @@
           ctx.closePath();
           ctx.fillStyle = stone === WHITE ? '#2B6CB0' : '#FFFFFF';
           ctx.fill();
+        }
+        if (isLast && !state.reduceMotion && !game.gameOver) {
+          keepAnimating = true;
         }
         ctx.restore();
 
@@ -11192,6 +11730,10 @@
     state.destroyedStoneAnims = shatRes.list;
     if (shatRes.keepAnimating) keepAnimating = true;
 
+    const itemSwRes = renderItemShockwavesLayer(mainRc, state.itemShockwaves);
+    state.itemShockwaves = itemSwRes.list;
+    if (itemSwRes.keepAnimating) keepAnimating = true;
+
     if (state.particles.length > 0) {
       keepAnimating = true;
       const alive = [];
@@ -11202,13 +11744,31 @@
         if (elapsed >= pt.duration) continue;
         alive.push(pt);
         const t = elapsed / pt.duration;
-        const px = pt.x + pt.vx * (elapsed / 1000);
-        const py = pt.y + pt.vy * (elapsed / 1000) + 0.5 * 140 * Math.pow(elapsed / 1000, 2);
+        const sec = elapsed / 1000;
+        const px = pt.x + pt.vx * sec;
+        const py = pt.y + pt.vy * sec + 0.5 * 140 * sec * sec;
         ctx.globalAlpha = Math.max(0, 1 - t);
         ctx.fillStyle = pt.color;
-        ctx.beginPath();
-        ctx.arc(px, py, pt.r * (1 - 0.35 * t), 0, Math.PI * 2);
-        ctx.fill();
+        if (pt.shape === 'shard') {
+          const rot = (pt.rot || 0) + (pt.vrot || 0) * sec;
+          const sw = (pt.w || pt.r * 1.4) * (1 - 0.35 * t);
+          const sh = (pt.h || pt.r * 0.65) * (1 - 0.35 * t);
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate(rot);
+          ctx.beginPath();
+          ctx.moveTo(-sw, 0);
+          ctx.lineTo(0, -sh);
+          ctx.lineTo(sw, 0);
+          ctx.lineTo(0, sh);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        } else {
+          ctx.beginPath();
+          ctx.arc(px, py, pt.r * (1 - 0.35 * t), 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
       ctx.restore();
       state.particles = alive;
@@ -11622,9 +12182,12 @@
     const online = isOnlineMode();
     const onlinePlaying = Boolean(online && state.online.room && state.online.room.phase === 'playing');
     const activePlayer = getActiveTurnPlayer();
+    const turnColorClass = activePlayer === BLACK
+      ? 'turn-black'
+      : (activePlayer === WHITE ? 'turn-white' : (activePlayer === BLUE ? 'turn-blue' : ''));
 
     if (game.gameOver) {
-      dom.turnTimerBox.className = 'turn-timer-box is-inactive';
+      dom.turnTimerBox.className = 'turn-timer-box board-turn-timer is-inactive';
       dom.turnTimerLabel.textContent = '대국 종료';
       dom.turnTimerText.textContent = '0.0s';
       dom.turnTimerFill.className = 'turn-timer-fill is-safe';
@@ -11634,7 +12197,7 @@
 
     if (online && !onlinePlaying) {
       const isCardDrawOnline = Boolean(state.online.room && state.online.room.phase === 'card_draw');
-      dom.turnTimerBox.className = 'turn-timer-box is-inactive';
+      dom.turnTimerBox.className = 'turn-timer-box board-turn-timer is-inactive';
       dom.turnTimerLabel.textContent = isCardDrawOnline ? '선공 정하기' : '대기 중';
       dom.turnTimerText.textContent = isCardDrawOnline ? '--.-s' : `${(DEFAULT_TURN_MS / 1000).toFixed(1)}s`;
       dom.turnTimerFill.className = 'turn-timer-fill is-safe';
@@ -11643,7 +12206,7 @@
     }
 
     if (!online && state.cardDraw && state.cardDraw.active) {
-      dom.turnTimerBox.className = 'turn-timer-box is-inactive';
+      dom.turnTimerBox.className = 'turn-timer-box board-turn-timer is-inactive';
       dom.turnTimerLabel.textContent = '선공 정하기';
       dom.turnTimerText.textContent = '--.-s';
       dom.turnTimerFill.className = 'turn-timer-fill is-safe';
@@ -11652,7 +12215,7 @@
     }
 
     if (!online && state.masterControl && state.masterControl.enabled) {
-      dom.turnTimerBox.className = 'turn-timer-box is-master';
+      dom.turnTimerBox.className = 'turn-timer-box board-turn-timer is-master';
       dom.turnTimerLabel.textContent = '테스트 모드 (무제한)';
       dom.turnTimerText.textContent = '∞';
       dom.turnTimerFill.className = 'turn-timer-fill is-master';
@@ -11661,7 +12224,7 @@
     }
 
     if (!online && isWatchMode()) {
-      dom.turnTimerBox.className = 'turn-timer-box is-inactive';
+      dom.turnTimerBox.className = 'turn-timer-box board-turn-timer is-inactive';
       dom.turnTimerLabel.textContent = state.isWatchPaused ? '일시정지' : 'AI 관전';
       dom.turnTimerText.textContent = '--.-s';
       dom.turnTimerFill.className = 'turn-timer-fill is-safe';
@@ -11670,7 +12233,7 @@
     }
 
     if (!online && isAIPlayer(activePlayer)) {
-      dom.turnTimerBox.className = 'turn-timer-box is-inactive';
+      dom.turnTimerBox.className = 'turn-timer-box board-turn-timer is-inactive';
       dom.turnTimerLabel.textContent = 'AI 사고 중';
       dom.turnTimerText.textContent = '--.-s';
       dom.turnTimerFill.className = 'turn-timer-fill is-safe';
@@ -11679,7 +12242,7 @@
     }
 
     if (online && (!state.turnDeadlineMs || isAIPlayer(activePlayer))) {
-      dom.turnTimerBox.className = 'turn-timer-box is-inactive';
+      dom.turnTimerBox.className = 'turn-timer-box board-turn-timer is-inactive';
       dom.turnTimerLabel.textContent = isAIPlayer(activePlayer) ? 'AI 사고 중' : '제한 시간';
       dom.turnTimerText.textContent = '--.-s';
       dom.turnTimerFill.className = 'turn-timer-fill is-safe';
@@ -11688,7 +12251,7 @@
     }
 
     if (!state.turnDeadlineMs) {
-      dom.turnTimerBox.className = 'turn-timer-box is-inactive';
+      dom.turnTimerBox.className = 'turn-timer-box board-turn-timer is-inactive';
       dom.turnTimerLabel.textContent = '제한 시간';
       dom.turnTimerText.textContent = `${(DEFAULT_TURN_MS / 1000).toFixed(1)}s`;
       dom.turnTimerFill.className = 'turn-timer-fill is-safe';
@@ -11703,7 +12266,7 @@
     const pct = Math.max(0, Math.min(100, (remainingMs / totalMs) * 100));
 
     const isUrgent = remainingSec <= 5;
-    const isWarn = !isUrgent && remainingSec <= 10;
+    const isWarn = !isUrgent && pct <= 50;
     const activeTimeBonus = game && game.turnTimeBonuses ? game.turnTimeBonuses[activePlayer] : null;
     const hasGoldBonus = Boolean(activeTimeBonus && activeTimeBonus.roundsLeft > 0);
     const hasExtraTimeTrait = Boolean(game && game.hasTrait && game.hasTrait(activePlayer, 'extra_time'));
@@ -11711,8 +12274,8 @@
     const hasOneShotTraitBonus = Boolean(oneShotTraitBonus && oneShotTraitBonus.extraSec > 0);
 
     dom.turnTimerBox.className = isUrgent
-      ? 'turn-timer-box is-urgent'
-      : (isWarn ? 'turn-timer-box is-warn' : 'turn-timer-box');
+      ? 'turn-timer-box board-turn-timer is-urgent'
+      : (isWarn ? 'turn-timer-box board-turn-timer is-warn' : 'turn-timer-box board-turn-timer');
     if (hasGoldBonus || hasOneShotTraitBonus) {
       dom.turnTimerBox.classList.add('is-gold-bonus');
     }
@@ -11741,7 +12304,7 @@
     dom.turnTimerText.textContent = `${remainingSec.toFixed(1)}s`;
     dom.turnTimerFill.className = isUrgent
       ? 'turn-timer-fill is-urgent'
-      : (isWarn ? 'turn-timer-fill is-warn' : (hasGoldBonus ? 'turn-timer-fill is-gold' : 'turn-timer-fill is-safe'));
+      : (isWarn ? 'turn-timer-fill is-warn' : (hasGoldBonus ? 'turn-timer-fill is-gold' : `turn-timer-fill is-safe${turnColorClass ? ` ${turnColorClass}` : ''}`));
     dom.turnTimerFill.style.width = `${pct.toFixed(1)}%`;
 
     const ceilSec = Math.ceil(remainingSec);
@@ -12062,7 +12625,7 @@
       }
     }
 
-    // Balance HUD
+    // Balance HUD (Single-Row Compact HUD)
     const balanceActive = game.isBalanceActive();
     dom.balanceHud.classList.toggle('hidden', !balanceActive);
     if (balanceActive) {
@@ -12080,12 +12643,12 @@
           dom.hudMapCountdown.classList.remove('hidden', 'is-forecast', 'is-active-fog');
           if (ms.fogZone && ms.fogZone.turnsLeft > 0) {
             dom.hudMapCountdown.classList.add('is-active-fog');
-            dom.hudMapCountdown.textContent = `🌫️ 안개 ${ms.fogZone.turnsLeft}턴`;
+            dom.hudMapCountdown.textContent = `🌫️ ${ms.fogZone.turnsLeft}턴`;
           } else if (ms.forecast && typeof ms.turnsUntilNextTrigger === 'number') {
             dom.hudMapCountdown.classList.add('is-forecast');
-            dom.hudMapCountdown.textContent = `예고 발동 ${ms.turnsUntilNextTrigger}턴`;
+            dom.hudMapCountdown.textContent = `발동 ${ms.turnsUntilNextTrigger}턴`;
           } else if (typeof ms.turnsUntilNextForecast === 'number') {
-            dom.hudMapCountdown.textContent = `맵 예고 ${ms.turnsUntilNextForecast}턴`;
+            dom.hudMapCountdown.textContent = `예고 ${ms.turnsUntilNextForecast}턴`;
           } else {
             dom.hudMapCountdown.classList.add('hidden');
           }
@@ -12094,45 +12657,46 @@
       const sz = game.safeZone;
       const zw = sz.maxCol - sz.minCol + 1;
       const zh = sz.maxRow - sz.minRow + 1;
-      dom.hudSafeZone.textContent = `남은 구역 ${zh}×${zw}`;
-      dom.hudShrinkCount.textContent = `축소 ${game.shrinkCount}회`;
 
-      if (game.turnsUntilShrink === null) {
-        dom.hudShrinkCountdown.textContent = '구역 축소 완료';
-        dom.hudShrinkCountdown.className = 'hud-badge hud-badge-locked';
-      } else if (game.turnsUntilShrink === 1) {
-        dom.hudShrinkCountdown.textContent = '축소 · 오래된 돌 삭제 1턴!';
-        dom.hudShrinkCountdown.className = 'hud-badge hud-badge-danger';
-      } else if (game.turnsUntilShrink <= 3) {
-        dom.hudShrinkCountdown.textContent = `축소 · 돌 삭제 예고 ${game.turnsUntilShrink}턴`;
-        dom.hudShrinkCountdown.className = 'hud-badge hud-badge-warn';
-      } else {
-        dom.hudShrinkCountdown.textContent = `축소까지 ${game.turnsUntilShrink}턴`;
-        dom.hudShrinkCountdown.className = 'hud-badge';
+      if (dom.hudShrinkCountdown) {
+        dom.hudShrinkCountdown.title = `남은 구역 ${zh}×${zw} · 누적 축소 ${game.shrinkCount}회`;
+        if (game.turnsUntilShrink === null) {
+          dom.hudShrinkCountdown.textContent = `축소 완료 (${zh}×${zw})`;
+          dom.hudShrinkCountdown.className = 'hud-badge hud-badge-locked tabular-nums';
+        } else if (game.turnsUntilShrink === 1) {
+          dom.hudShrinkCountdown.textContent = '🔥 축소 1턴!';
+          dom.hudShrinkCountdown.className = 'hud-badge hud-badge-danger tabular-nums';
+        } else if (game.turnsUntilShrink <= 3) {
+          dom.hudShrinkCountdown.textContent = `⚠️ 축소 ${game.turnsUntilShrink}턴`;
+          dom.hudShrinkCountdown.className = 'hud-badge hud-badge-warn tabular-nums';
+        } else {
+          dom.hudShrinkCountdown.textContent = `축소 ${game.turnsUntilShrink}턴`;
+          dom.hudShrinkCountdown.className = 'hud-badge tabular-nums';
+        }
       }
 
       const isReverse = game.turnDirection === -1;
-      dom.hudTurnDir.textContent = isReverse ? '역방향 ↺' : '순방향 ↻';
-      dom.hudTurnDir.className = isReverse ? 'hud-badge hud-badge-reverse' : 'hud-badge';
-      if (dom.hudTurnOrder) {
-        dom.hudTurnOrder.textContent = isReverse ? '흑 → 청 → 백 → 흑' : '흑 → 백 → 청 → 흑';
-      }
       const isFlashing = performance.now() < state.turnFlashUntil;
-      dom.hudTurnDir.classList.toggle('hud-turn-flash', isFlashing);
       if (dom.hudTurnOrder) {
+        dom.hudTurnOrder.textContent = isReverse ? '↺ 흑 → 청 → 백' : '↻ 흑 → 백 → 청';
+        dom.hudTurnOrder.className = isReverse ? 'hud-badge hud-badge-reverse' : 'hud-badge';
         dom.hudTurnOrder.classList.toggle('hud-turn-flash', isFlashing);
       }
 
       const jokerCount = game.getJokerCountInSafeZone();
-      dom.hudJokerBadge.classList.toggle('hidden', jokerCount === 0);
-      if (jokerCount > 0) {
-        dom.hudJokerBadge.textContent = `★ 공용 별돌 ${jokerCount}개`;
+      if (dom.hudJokerBadge) {
+        dom.hudJokerBadge.classList.remove('hidden');
+        dom.hudJokerBadge.classList.toggle('is-zero', jokerCount === 0);
+        dom.hudJokerBadge.textContent = `★ 별돌 ${jokerCount}`;
       }
 
       const mutantCount = game.mutantStones ? game.mutantStones.length : 0;
-      dom.hudMutantBadge.classList.toggle('hidden', mutantCount === 0);
-      if (mutantCount > 0) {
-        dom.hudMutantBadge.textContent = `↻ 색변화 돌 ${mutantCount}개`;
+      if (dom.hudMutantBadge) {
+        dom.hudMutantBadge.classList.toggle('hidden', mutantCount === 0);
+        if (mutantCount > 0) {
+          dom.hudMutantBadge.textContent = `↻ ${mutantCount}`;
+          dom.hudMutantBadge.title = `색변화 돌 ${mutantCount}개`;
+        }
       }
     }
 
@@ -12254,27 +12818,31 @@
         const isInstantOc = Boolean(myHeld && myHeld.instantOverclock && myMeta && myMeta.tier !== 'mythic');
         if (dom.myHeldItemName) {
           dom.myHeldItemName.textContent = myMeta
-            ? (isInstantOc ? `💎⚡ ${myMeta.name} (즉시 강화)` : `${myMeta.name}`)
-            : '보관 중인 아이템 없음';
+            ? (isInstantOc ? `💎⚡ ${myMeta.name}` : `${myMeta.name}`)
+            : '비어 있음';
         }
         if (dom.myHeldItemDesc) {
           dom.myHeldItemDesc.textContent = myMeta
             ? myMeta.desc
-            : '판 위의 ? 칸에 두면 보관됩니다.';
+            : '? 칸 착수 시 획득';
+          dom.myHeldItemDesc.title = myMeta
+            ? `${myMeta.desc}${myMeta.overclockDesc ? ` (강화: ${myMeta.overclockDesc})` : ''}`
+            : '판 위의 ? 칸에 두면 일반 → 오버클럭 순으로 보관됩니다.';
         }
         if (dom.myHeldExtraInfo) {
           if (!myMeta) {
-            dom.myHeldExtraInfo.textContent = '? 상자를 먹으면 일반 → 오버클럭 순으로 보관됩니다.';
-          } else if (isInstantOc) {
-            const turnCostText = (myMeta.freeAction || myMeta.overclockFreeAction) ? '✨ 차례 유지(무료 행동)' : '♟️ 턴 1회 소모';
-            const ocApply = myMeta.overclockDesc ? ` · ⚡ 즉시 강화: ${myMeta.overclockDesc}` : ' · ⚡ 발동 시 오버클럭 강화 적용';
-            dom.myHeldExtraInfo.textContent = `${turnCostText}${ocApply}`;
+            dom.myHeldExtraInfo.classList.add('hidden');
+            dom.myHeldExtraInfo.textContent = '';
           } else {
-            const turnCostText = myMeta.freeAction ? '✨ 차례 유지(무료 행동)' : '♟️ 턴 1회 소모';
-            const ocNote = myMeta.tier === 'mythic'
-              ? ' · 👑 신화(숙성 불가)'
-              : (myMeta.overclockDesc ? ` · ⚡ 숙성 시: ${myMeta.overclockDesc}` : '');
-            dom.myHeldExtraInfo.textContent = `${turnCostText}${ocNote}`;
+            dom.myHeldExtraInfo.classList.remove('hidden');
+            if (isInstantOc) {
+              const turnCostText = (myMeta.freeAction || myMeta.overclockFreeAction) ? '✨ 무료 행동' : '♟️ 턴 소모';
+              dom.myHeldExtraInfo.textContent = `${turnCostText} · ⚡ 즉시 강화`;
+            } else {
+              const turnCostText = myMeta.freeAction ? '✨ 무료 행동' : '♟️ 턴 소모';
+              const ocNote = myMeta.tier === 'mythic' ? ' · 👑 신화' : '';
+              dom.myHeldExtraInfo.textContent = `${turnCostText}${ocNote}`;
+            }
           }
         }
         if (dom.useHeldItemBtn) {
@@ -12346,21 +12914,18 @@
           dom.overclockItemIcon.textContent = ocMeta ? ocMeta.icon : '⚡';
         }
         if (dom.overclockItemName) {
-          dom.overclockItemName.textContent = ocMeta ? ocMeta.name : '장착된 아이템 없음';
+          dom.overclockItemName.textContent = ocMeta ? ocMeta.name : '비어 있음';
         }
         if (dom.overclockItemDesc) {
           if (!ocMeta) {
             dom.overclockItemDesc.textContent = ocStatus.overloadGuarded
-              ? `일반 슬롯 아이템을 ⚡ 숙성으로 투입 · ${chargeTurns}턴 강화 · 🔋 폭주 방지`
-              : `일반 슬롯 아이템을 ⚡ 숙성으로 투입 · ${chargeTurns}턴 강화 · ${OVERCLOCK_OVERLOAD_TURNS}턴(5바퀴) 과부하`;
-          } else if (ocStatus.isCharged) {
-            dom.overclockItemDesc.textContent = ocStatus.overloadGuarded
-              ? `⚡ 강화 영구 유지 (🔋 폭주 방지) · ${ocMeta.desc}`
-              : `⚡ 강화 활성 (${ocStatus.turnsToOverload}턴 뒤 변이) · ${ocMeta.desc}`;
-          } else if (ocStatus.mutated) {
-            dom.overclockItemDesc.textContent = `과부하로 변이한 기본 상태 변수기 · ${ocMeta.desc}`;
+              ? `⚡ 숙성 · ${chargeTurns}턴 강화 (폭주 면역)`
+              : `⚡ 숙성 · ${chargeTurns}턴 강화 / ${OVERCLOCK_OVERLOAD_TURNS}턴 과부하`;
+            dom.overclockItemDesc.title = '';
           } else {
-            dom.overclockItemDesc.textContent = `반출 불가 · ${ocStatus.turnsToCharge}턴 뒤 강화 활성 · ${ocMeta.desc}`;
+            const mainDesc = ocStatus.isCharged && ocMeta.overclockDesc ? ocMeta.overclockDesc : ocMeta.desc;
+            dom.overclockItemDesc.textContent = mainDesc;
+            dom.overclockItemDesc.title = `${ocMeta.desc}${ocMeta.overclockDesc ? ` / 강화: ${ocMeta.overclockDesc}` : ''}`;
           }
         }
         if (dom.overclockProgressWrap && dom.overclockProgressFill) {
@@ -12377,12 +12942,14 @@
           }
         }
         if (dom.overclockExtraInfo) {
-          if (ocMeta && !ocStatus.mutated && ocMeta.overclockDesc) {
+          if (ocMeta && !ocStatus.isCharged && !ocStatus.mutated && ocMeta.overclockDesc) {
             dom.overclockExtraInfo.classList.remove('hidden');
-            dom.overclockExtraInfo.textContent = `⚡ 강화 효과: ${ocMeta.overclockDesc}`;
+            dom.overclockExtraInfo.textContent = `⚡ 강화: ${ocMeta.overclockDesc}`;
+            dom.overclockExtraInfo.title = ocMeta.overclockDesc;
           } else {
             dom.overclockExtraInfo.classList.add('hidden');
             dom.overclockExtraInfo.textContent = '';
+            dom.overclockExtraInfo.title = '';
           }
         }
         if (dom.useOverclockItemBtn) {
@@ -13135,6 +13702,7 @@
         dom.itemPromptIcon.textContent = meta ? meta.icon : '✨';
         setPromptTitle(promptTitleStr);
         dom.itemPromptDesc.textContent = promptDescStr;
+        dom.itemPromptBanner.title = `${promptTitleStr} — ${promptDescStr}`;
 
         if (dom.cancelItemBtn) {
           dom.cancelItemBtn.classList.toggle('hidden', !showCancelBtn);
@@ -13525,6 +14093,7 @@
 
     renderGameLogs();
     evaluatePersonalAlerts();
+    syncBoardActionSlot();
     syncBgmWithGameState();
     syncTurnTimer();
     updateSoundQuickButtons();
@@ -14231,27 +14800,55 @@
     const isOc = Boolean(ie.overclocked);
     const popupShown = maybeShowItemCenterPopup(ie);
 
+    const szCenter = game && game.safeZone
+      ? {
+          r: Math.floor((game.safeZone.minRow + game.safeZone.maxRow) / 2),
+          c: Math.floor((game.safeZone.minCol + game.safeZone.maxCol) / 2)
+        }
+      : { r: 7, c: 7 };
+    const focalPos =
+      d.center ||
+      (Number.isInteger(d.r) && Number.isInteger(d.c) ? { r: d.r, c: d.c } : null) ||
+      d.anchor ||
+      d.opp ||
+      (Array.isArray(d.cells) && d.cells[0]) ||
+      (Array.isArray(d.targets) && d.targets[0]) ||
+      (Array.isArray(d.converted) && d.converted[0]) ||
+      (Array.isArray(d.spawnedBoxes) && d.spawnedBoxes[0]) ||
+      (Array.isArray(d.maskedCells) && d.maskedCells[0]) ||
+      ie.triggerPos ||
+      szCenter;
+
+    if (focalPos && Number.isInteger(focalPos.r) && Number.isInteger(focalPos.c)) {
+      const catVfx = getItemCategoryVfx(ie.type);
+      const swColor = isOc ? '#D4A017' : catVfx.accent;
+      spawnItemShockwave(focalPos.r, focalPos.c, swColor, isOc);
+      spawnItemFragmentParticles(
+        focalPos.r,
+        focalPos.c,
+        isOc ? ['#D4A017', '#FDE68A', catVfx.accent, '#FFFFFF'] : [catVfx.accent, '#FDE68A', '#FFFFFF'],
+        isOc ? 12 : 9,
+        isOc ? 1.15 : 0.95
+      );
+    }
+
+    if (
+      ie.type === 'destroy_place' ||
+      ie.type === 'bomb_stone' ||
+      ie.type === 'landmine' ||
+      ie.type === 'line_laser' ||
+      ie.type === 'shield_breaker' ||
+      ie.type === 'meteor_sacrifice' ||
+      ie.type === 'assassinate_pact' ||
+      ie.type === 'absolute_domain' ||
+      ie.type === 'open_fissure' ||
+      ie.type === 'calamity_doom'
+    ) {
+      triggerBoardShake(isOc ? 4.4 : 3.2, 120);
+    }
+
     if (isOc) {
       state.overclockFlashUntil = now + 600;
-      const szCenter = game && game.safeZone
-        ? {
-            r: Math.floor((game.safeZone.minRow + game.safeZone.maxRow) / 2),
-            c: Math.floor((game.safeZone.minCol + game.safeZone.maxCol) / 2)
-          }
-        : { r: 7, c: 7 };
-      const focalPos =
-        d.center ||
-        (Number.isInteger(d.r) && Number.isInteger(d.c) ? { r: d.r, c: d.c } : null) ||
-        d.anchor ||
-        d.opp ||
-        (Array.isArray(d.cells) && d.cells[0]) ||
-        (Array.isArray(d.targets) && d.targets[0]) ||
-        (Array.isArray(d.converted) && d.converted[0]) ||
-        (Array.isArray(d.spawnedBoxes) && d.spawnedBoxes[0]) ||
-        (Array.isArray(d.maskedCells) && d.maskedCells[0]) ||
-        ie.triggerPos ||
-        szCenter;
-
       if (focalPos && Number.isInteger(focalPos.r) && Number.isInteger(focalPos.c)) {
         const cat = (ITEM_META[ie.type] && ITEM_META[ie.type].category) || 'chaos';
         state.overclockPulseAnims.push({
@@ -14375,7 +14972,7 @@
           : [...getStoneParticleColors(d.prevStone), getItemCategoryVfx('destroy_place').accent];
         spawnBurstParticles(d.r, d.c, destroyColors, isOc ? 18 : 16, 1.15);
       }
-      triggerBoardShake(3.5, 130);
+      triggerBoardShake(isOc ? 4.2 : 3.2, 120);
       soundFX.playDestroy();
       return true;
     }
@@ -15747,6 +16344,13 @@
       soundFX.playMapForecast(me.mapId);
       playedSound = true;
       noticeParts.push(`${mMeta.icon} ${desc}`);
+      showGlobalItemBanner({
+        theme: 'map',
+        kind: 'map',
+        icon: mMeta.icon,
+        title: `${mMeta.name} 예고!`,
+        summary: desc
+      });
       if (me.lavaBurnedStone && Number.isInteger(me.lavaBurnedStone.r) && Number.isInteger(me.lavaBurnedStone.c)) {
         const lb = me.lavaBurnedStone;
         if (lb.blocked) {
@@ -15845,6 +16449,16 @@
           spawnBurstParticles(bonus[i].r, bonus[i].c, ['#FBBF24', '#FDE047', '#FFFFFF'], 10, 0.9);
         }
         noticeParts.push(`✨ 보너스 상자 ${bonus.length}개`);
+      }
+      if (noticeParts.length > 0) {
+        const mMeta = (MAP_META && MAP_META[me.mapId]) || { icon: '🗺️', name: '전장 이벤트' };
+        showGlobalItemBanner({
+          theme: 'map',
+          kind: 'map',
+          icon: mMeta.icon,
+          title: `${mMeta.name} 발동!`,
+          summary: noticeParts[noticeParts.length - 1]
+        });
       }
     }
 
@@ -15980,6 +16594,7 @@
     }
 
     const mapFeedback = result.mapEvent ? handleMapEventFeedback(result.mapEvent) : { playedSound: false, noticeParts: [] };
+    maybeNotifyShrinkWarning(Boolean(globalBanner || (mapFeedback.noticeParts && mapFeedback.noticeParts.length > 0)));
 
     if (result.gameOver) {
       const isTestMatch = Boolean(
@@ -15993,7 +16608,17 @@
         } else {
           state.lastScoredWinner = null;
         }
-        soundFX.playWin(result.winType === 'double_four');
+        const isHumanLoss = Boolean(
+          MODE_META[state.mode] &&
+          MODE_META[state.mode].hasAI &&
+          !isWatchMode() &&
+          result.winner !== state.humanOrder
+        );
+        if (isHumanLoss) {
+          soundFX.playLose();
+        } else {
+          soundFX.playWin(result.winType === 'double_four');
+        }
         const winLine = (game.winningLines && game.winningLines[0]) || game.winningLine;
         spawnWinConfetti(winLine);
       } else {
@@ -16325,7 +16950,9 @@
     state.barrierAnim = null;
     state.reverseAnim = null;
     state.particles = [];
+    state.itemShockwaves = [];
     state.boardShakeUntil = 0;
+    state.boardShakeDuration = 120;
     state.boardShakeAmp = 0;
     state.gearAnim = null;
     state.laserAnim = null;
@@ -16348,6 +16975,8 @@
     state.slashAnims = [];
     state.dicePillarAnims = [];
     state.centerCalloutAnim = null;
+    state.lastShrinkWarnKey = '';
+    hideGlobalItemBanner();
     hideBoardCenterPopup();
   }
 
@@ -16678,7 +17307,12 @@
             });
           }
           if (ev.winner) {
-            soundFX.playWin(ev.winType === 'double_four');
+            const isOnlineLoss = state.online.myColor !== null && ev.winner !== state.online.myColor;
+            if (isOnlineLoss) {
+              soundFX.playLose();
+            } else {
+              soundFX.playWin(ev.winType === 'double_four');
+            }
             const winLine = (game.winningLines && game.winningLines[0]) || game.winningLine;
             spawnWinConfetti(winLine);
           } else {
@@ -16699,6 +17333,7 @@
 
         if (!ev.gameOver && !ev.awaitingItemTarget) {
           notifyOverclockReadySoundIfNeeded();
+          maybeNotifyShrinkWarning(Boolean(ev.globalItemBanner || ev.shrinkEvent || ev.mapEvent || (Array.isArray(ev.traitEvents) && ev.traitEvents.length > 0)));
         }
 
         if (!ev.gameOver && !prevWasMyTurn && nowIsMyTurn && ev.actor !== state.online.myColor) {
@@ -18580,12 +19215,6 @@
       startNewGame();
     }
   });
-  if (dom.closeGlobalBannerBtn) {
-    dom.closeGlobalBannerBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      hideGlobalItemBanner();
-    });
-  }
 
   if (dom.useHeldItemBtn) {
     dom.useHeldItemBtn.addEventListener('click', () => {
@@ -20340,18 +20969,27 @@
   });
 
   dom.soundToggle.addEventListener('change', (e) => {
-    state.soundEnabled = e.target.checked;
-    soundFX.enabled = state.soundEnabled;
-    updateSoundQuickButtons();
+    const on = Boolean(e.target.checked);
+    if (on) {
+      if (audioBusState.muted) audioBusState.muted = false;
+      if (audioBusState.sfxVolume <= 0) audioBusState.sfxVolume = 0.85;
+    } else {
+      audioBusState.sfxVolume = 0;
+    }
+    applyAudioSettingsChange();
     e.target.blur();
   });
 
   if (dom.mobileSoundQuickBtn) {
     dom.mobileSoundQuickBtn.addEventListener('click', (e) => {
-      state.soundEnabled = !state.soundEnabled;
-      soundFX.enabled = state.soundEnabled;
-      if (dom.soundToggle) dom.soundToggle.checked = state.soundEnabled;
-      updateSoundQuickButtons();
+      const nextSfxOn = audioBusState.muted || audioBusState.sfxVolume <= 0;
+      if (nextSfxOn) {
+        audioBusState.muted = false;
+        if (audioBusState.sfxVolume <= 0) audioBusState.sfxVolume = 0.85;
+      } else {
+        audioBusState.sfxVolume = 0;
+      }
+      applyAudioSettingsChange();
       e.currentTarget.blur();
     });
   }
@@ -20363,23 +21001,66 @@
     });
   }
 
-  if (dom.bgmQuickBtn) {
-    dom.bgmQuickBtn.addEventListener('click', (e) => {
-      setBgmEnabled(!state.bgmEnabled);
+  if (dom.audioMenuBtn) {
+    dom.audioMenuBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleAudioPopover(e.currentTarget);
       e.currentTarget.blur();
     });
   }
 
+  if (dom.lobbyAudioBtn) {
+    dom.lobbyAudioBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleAudioPopover(e.currentTarget);
+      e.currentTarget.blur();
+    });
+  }
+
+  if (dom.audioMuteToggleBtn) {
+    dom.audioMuteToggleBtn.addEventListener('click', (e) => {
+      setAudioMuted(!audioBusState.muted);
+      e.currentTarget.blur();
+    });
+  }
+
+  if (dom.bgmVolumeSlider) {
+    dom.bgmVolumeSlider.addEventListener('input', (e) => {
+      setBgmVolume((Number(e.target.value) || 0) / 100);
+    });
+  }
+
+  if (dom.sfxVolumeSlider) {
+    dom.sfxVolumeSlider.addEventListener('input', (e) => {
+      setSfxVolume((Number(e.target.value) || 0) / 100);
+    });
+  }
+
+  document.addEventListener('pointerdown', (e) => {
+    if (!dom.audioPopover || dom.audioPopover.classList.contains('hidden')) return;
+    const t = e.target;
+    if (t && t.closest && t.closest('#audioPopover, #audioMenuBtn, #lobbyAudioBtn')) return;
+    closeAudioPopover();
+  });
+
   const unlockBgmOnce = () => {
+    getSharedAudioBus();
     bgm.unlock();
+    syncBgmWithGameState();
   };
   document.addEventListener('pointerdown', unlockBgmOnce, { passive: true });
+  document.addEventListener('touchstart', unlockBgmOnce, { passive: true });
   document.addEventListener('keydown', unlockBgmOnce, { passive: true });
   document.addEventListener('visibilitychange', () => bgm.handleVisibilityChange());
 
   document.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'Escape') {
+      if (dom.audioPopover && !dom.audioPopover.classList.contains('hidden')) {
+        e.preventDefault();
+        closeAudioPopover();
+        return;
+      }
       if (dom.patchNotesOverlay && !dom.patchNotesOverlay.classList.contains('hidden')) {
         e.preventDefault();
         if (typeof closePatchNotesModal === 'function') closePatchNotesModal();
@@ -21015,7 +21696,9 @@
     }
     syncLobbyOnlineConnectionUI();
     renderLobbyPublicRooms();
+    closeAudioPopover();
     updateUI();
+    syncBgmWithGameState();
 
     if (options.isInitial && state.prefilledRoomCode && dom.lobbyRoomCodeInput) {
       setTimeout(() => {
@@ -21035,6 +21718,8 @@
     if (dom.lobbyOnlineCard) {
       dom.lobbyOnlineCard.classList.remove('is-room-prefilled');
     }
+    closeAudioPopover();
+    syncBgmWithGameState();
   }
 
   function launchAi3FromLobby() {
@@ -21556,6 +22241,7 @@
   applyRightPanelTabUI();
   renderChatQuickBar();
   applyChatMuteUI();
+  syncAudioUI();
 
   state.personalStats = loadPersonalStats();
   renderLobbyPersonalStats();
