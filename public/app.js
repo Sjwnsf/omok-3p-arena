@@ -1786,7 +1786,7 @@
     pvp: { label: '2인 로컬 대전', playerCount: 2, hasAI: false }
   };
 
-  const DEFAULT_PAGE_TITLE = '오목 · OMOK (3인 / 2인 대전)';
+  const DEFAULT_PAGE_TITLE = '3인 아이템 오목 아레나 | 실시간 온라인 비대칭 오목 게임';
   const DEFAULT_TURN_MS = (TURN_TIME_LIMIT_SEC || 20) * 1000;
 
   const PLAYER_THEME_COLORS = {
@@ -14051,7 +14051,7 @@
         }
       }
     }
-    document.title = myTurnNow ? '⚡ [내 차례] 오목 · OMOK' : DEFAULT_PAGE_TITLE;
+    document.title = myTurnNow ? '⚡ [내 차례] 3인 아이템 오목 아레나' : DEFAULT_PAGE_TITLE;
 
     // Canvas cursor
     dom.canvas.classList.toggle('is-disabled', !isHumanTurn());
