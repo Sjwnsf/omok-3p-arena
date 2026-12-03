@@ -1603,6 +1603,11 @@
     gameRulesOverlay: document.getElementById('gameRulesOverlay'),
     closeRulesBtn: document.getElementById('closeRulesBtn'),
 
+    openGuideModalBtn: document.getElementById('openGuideModalBtn'),
+    guideModal: document.getElementById('guideModal'),
+    closeGuideModalBtn: document.getElementById('closeGuideModalBtn'),
+    closeGuideModalFooterBtn: document.getElementById('closeGuideModalFooterBtn'),
+
     heldItemCard: document.getElementById('heldItemCard'),
     heldItemSlot1: document.getElementById('heldItemSlot1'),
     heldItemSlot2: document.getElementById('heldItemSlot2'),
@@ -21061,6 +21066,11 @@
         closeAudioPopover();
         return;
       }
+      if (dom.guideModal && !dom.guideModal.classList.contains('hidden')) {
+        e.preventDefault();
+        if (typeof closeGuideModal === 'function') closeGuideModal();
+        return;
+      }
       if (dom.patchNotesOverlay && !dom.patchNotesOverlay.classList.contains('hidden')) {
         e.preventDefault();
         if (typeof closePatchNotesModal === 'function') closePatchNotesModal();
@@ -21085,6 +21095,7 @@
 
     if (
       state.startLobbyOpen ||
+      (dom.guideModal && !dom.guideModal.classList.contains('hidden')) ||
       (dom.gameRulesOverlay && !dom.gameRulesOverlay.classList.contains('hidden')) ||
       (dom.legalModalOverlay && !dom.legalModalOverlay.classList.contains('hidden')) ||
       (dom.patchNotesOverlay && !dom.patchNotesOverlay.classList.contains('hidden'))
@@ -22128,6 +22139,35 @@
       if (e.target === dom.legalModalOverlay) closeLegalModal();
     });
   }
+  function openGuideModal() {
+    if (!dom.guideModal) return;
+    closeAudioPopover();
+    dom.guideModal.classList.remove('hidden');
+  }
+
+  function closeGuideModal() {
+    if (!dom.guideModal) return;
+    dom.guideModal.classList.add('hidden');
+  }
+
+  if (dom.openGuideModalBtn) {
+    dom.openGuideModalBtn.addEventListener('click', (e) => {
+      openGuideModal();
+      e.currentTarget.blur();
+    });
+  }
+  if (dom.closeGuideModalBtn) {
+    dom.closeGuideModalBtn.addEventListener('click', () => closeGuideModal());
+  }
+  if (dom.closeGuideModalFooterBtn) {
+    dom.closeGuideModalFooterBtn.addEventListener('click', () => closeGuideModal());
+  }
+  if (dom.guideModal) {
+    dom.guideModal.addEventListener('click', (e) => {
+      if (e.target === dom.guideModal) closeGuideModal();
+    });
+  }
+
   if (dom.lobbyVersionBadgeBtn) {
     dom.lobbyVersionBadgeBtn.addEventListener('click', () => openPatchNotesModal());
   }

@@ -52,6 +52,46 @@
     "applicationCategory": "Game"
   }
   </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "3인 아이템 오목 아레나는 어떻게 플레이하나요?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "브라우저에서 접속한 뒤 3인 AI 대전, 3인 로컬 대전, 3인 온라인 멀티플레이 중 원하는 모드를 선택하면 즉시 시작할 수 있습니다. 15×15 오목판에서 흑돌·백돌·청돌 3명이 번갈아 착수하며 5목 또는 쌍4를 먼저 완성하면 승리합니다."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "앱 설치나 회원가입 없이 무료로 즐길 수 있나요?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "네, 3인 아이템 오목 아레나는 별도의 앱 설치나 회원가입 없이 PC와 모바일 웹 브라우저에서 바로 무료로 즐길 수 있는 무설치 웹게임입니다. 5자리 방 코드나 공개방 목록으로 친구들과 실시간 대국도 가능합니다."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "일반 오목과 다른 핵심 규칙은 무엇인가요?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "흑·백·청 3인 비대칭 대결을 기본으로 12턴마다 전장이 좁아지고 중앙 3×3이 회전하는 구역 축소 배틀로얄, 모든 색으로 인정되는 공용 별돌(★), 56종 전략 아이템, 5턴 숙성으로 강화되는 오버클럭 슬롯, 5종 전장 맵 이벤트와 9종 패시브 특성이 결합되어 있습니다."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "56종 아이템과 오버클럭 슬롯은 어떻게 활용하나요?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "오목판의 ? 상자 칸에 착수하면 방어기·공격기·이동기·변수기 56종 아이템 중 하나를 보관 인벤토리에 획득합니다. 일반 슬롯에서 바로 사용하거나 오버클럭 슬롯에 투입해 5턴 숙성시키면 강력한 강화 효과로 발동할 수 있으며, 10턴이 지나면 과부하 변이가 발생하므로 타이밍 싸움이 핵심입니다."
+        }
+      }
+    ]
+  }
+  </script>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
   <link rel="stylesheet" href="./style.css" />
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-J1VJ6S26XV"></script>
@@ -83,6 +123,7 @@
         <button id="mobileSoundQuickBtn" type="button" class="btn btn-secondary btn-mobile-header mobile-only-inline" title="효과음 켜기/끄기" aria-pressed="true">🔊 효과음</button>
         <button id="mobileCodexQuickBtn" type="button" class="btn btn-secondary btn-mobile-header mobile-only-inline" title="56종 아이템 도감 열기">📖 도감</button>
         <button id="masterControlBtn" type="button" class="btn btn-secondary btn-master hidden" title="마스터 컨트롤 (테스트 모드: 전적 미기록 · 무제한 시간 · 아이템 즉시 사용)">🛠️ 마스터</button>
+        <button id="openGuideModalBtn" type="button" class="btn btn-secondary btn-guide-open" title="3인 아이템 오목 아레나 게임 가이드 열기">📘 게임 가이드</button>
         <button id="audioMenuBtn" type="button" class="btn btn-secondary btn-audio-menu" title="사운드 및 BGM 설정" aria-haspopup="dialog" aria-expanded="false">🔊</button>
         <button id="undoBtn" type="button" class="btn btn-secondary" title="단축키: Z">
           무르기 <kbd>Z</kbd>
@@ -1161,6 +1202,74 @@
     </div>
     <p id="traitTooltipDesc" class="trait-tooltip-desc"></p>
     <div id="traitTooltipProgress" class="trait-tooltip-progress"></div>
+  </div>
+
+  <!-- 📘 3인 아이템 오목 아레나 게임 가이드 모달 (시맨틱 HTML · 스크롤 가능) -->
+  <div id="guideModal" class="guide-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="guideModalTitle">
+    <article class="guide-card">
+      <header class="guide-header">
+        <div>
+          <h2 id="guideModalTitle" class="guide-title">📘 3인 아이템 오목 아레나 게임 가이드</h2>
+          <p class="guide-subtitle">무설치 웹게임으로 즐기는 온라인 실시간 오목 · 흑돌·백돌·청돌 3인 대전 핵심 공략</p>
+        </div>
+        <button id="closeGuideModalBtn" type="button" class="btn-codex-close" aria-label="게임 가이드 닫기">✕</button>
+      </header>
+
+      <section class="guide-section">
+        <h3>1. 3인 아이템 오목 아레나 소개 및 기본 규칙</h3>
+        <p>
+          <strong>3인 아이템 오목 아레나</strong>는 앱 설치나 회원가입 없이 PC·모바일 브라우저에서 바로 즐길 수 있는
+          <strong>무설치 웹게임</strong>이자 <strong>온라인 실시간 오목</strong> 전술 보드게임입니다.
+          기존 2인 오목의 틀을 깨고 15×15 오목판에서 <strong>흑돌·백돌·청돌 3인 대전</strong>이 펼쳐지며,
+          누구든 먼저 5목 또는 두 줄 동시 4목(쌍4)을 완성하면 즉시 승리합니다.
+        </p>
+        <ul>
+          <li><strong>지원 모드</strong>: 3인 AI 대전, 한 기기 3인 로컬 대전, 공개방·5자리 초대 코드 기반 3인 온라인 실시간 멀티플레이</li>
+          <li><strong>20초 제한 시간</strong>: 턴당 20초 내에 착수 또는 아이템을 사용해야 하며, 초과 시 AI가 1수를 대신 착수합니다.</li>
+          <li><strong>무경고 심리전</strong>: 4목 자동 경고나 감점 없이 상대 2명의 수읽기와 아이템 변수를 동시에 견제해야 합니다.</li>
+        </ul>
+      </section>
+
+      <section class="guide-section">
+        <h3>2. 구역 축소 배틀로얄 및 승부 전략</h3>
+        <p>
+          <strong>3인 오목</strong> 특유의 장기전 교착을 깨기 위해 <strong>구역 축소 배틀로얄</strong> 기믹이 작동합니다.
+          12턴마다 안전지대가 한 면씩 줄어들고 중앙 3×3 구역이 시계 방향으로 90° 회전하며, 각 플레이어의 오래된 돌 2개씩이 소멸합니다.
+        </p>
+        <ul>
+          <li><strong>공용 별돌(★)</strong>: 1·3·5·7회차 축소마다 등장하며 흑·백·청 모두의 돌로 인정되는 만능 승부처입니다.</li>
+          <li><strong>색변화 돌(↻)</strong>: 18턴마다 생성되어 턴마다 색이 순환하므로 공격·수비 타이밍을 계산해 활용하세요.</li>
+          <li><strong>승부 전략</strong>: 초반에는 중앙 3×3 회전 축과 <code>?</code> 상자 선점을 노리고, 중·후반에는 두 상대를 서로 견제시키며 쌍4 또는 강화 아이템 콤보로 승부를 결정짓는 것이 핵심입니다.</li>
+        </ul>
+      </section>
+
+      <section class="guide-section">
+        <h3>3. 56종 아이템 분류 및 오버클럭 슬롯 활용법</h3>
+        <p>
+          <strong>아이템 오목</strong>의 핵심은 오목판에 생성되는 <code>?</code> 상자를 확보해 2칸 보관 인벤토리(일반 슬롯 · <strong>오버클럭 슬롯</strong>)를 전략적으로 운용하는 것입니다.
+          총 <strong>56종 아이템</strong>(일반·희귀·신화 5종 및 맵 전용 10종)이 네 가지 전술 분류로 제공됩니다.
+        </p>
+        <ul>
+          <li><strong>방어기 (15종)</strong>: 방패 돌, 3×3 구역 봉인, 성역 선포, 돌벽 설치, 수호 미끼 등 상대의 5목과 파괴기를 차단합니다.</li>
+          <li><strong>공격기 (12종)</strong>: 부수고 두기, 직선 레이저, 폭탄 돌, 투명 지뢰, 방패 파괴자, 암살 계약 등으로 상대의 결정타를 끊어냅니다.</li>
+          <li><strong>이동기 (10종)</strong>: 자리 바꾸기, 충격파, 자석 끌어당기기, 염력, 빙판 미끄럼, 거울 반전으로 판세를 뒤흔듭니다.</li>
+          <li><strong>변수기 (19종)</strong>: 순서 뒤집기, 연속 두기, 강제 착수, 연쇄 물들이기, 미믹 상자, 대격변 교환, 왕관의 도박 등 극적인 역전을 만듭니다.</li>
+          <li><strong>오버클럭 슬롯</strong>: 일반 슬롯 아이템을 숙성 투입하면 반출할 수 없지만 5턴 뒤 대폭 강화된 오버클럭 버전으로 발동됩니다. 단, 10턴까지 쓰지 않으면 과부하 변이가 일어나므로 타이밍 관리가 중요합니다.</li>
+        </ul>
+      </section>
+
+      <section class="guide-section">
+        <h3>4. 9종 패시브 특성 및 5종 전장 맵</h3>
+        <p>
+          대국 시작 시 카드 뽑기를 통해 9종의 상시 <strong>패시브 특성</strong>(빠른 강화, 상자 보너스, 돌 지키기, 빠른 손, 시작 보급, 폭주 방지, 첫 상자 대박, 시간 여유, 반격 보급)이 중복 없이 배정됩니다.
+          또한 <strong>번개 평원</strong>, <strong>강풍 협곡</strong>, <strong>안개 숲</strong>, <strong>용암 지대</strong>, <strong>보물 창고</strong> 5종 전장 맵이 3턴 예고 후 6턴마다 특수 이벤트를 발생시켜 매 판 새로운 전략을 요구합니다.
+        </p>
+      </section>
+
+      <footer class="guide-footer">
+        <button id="closeGuideModalFooterBtn" type="button" class="btn btn-secondary btn-sm">닫기</button>
+      </footer>
+    </article>
   </div>
 
   <!-- 컴팩트 사운드 및 BGM 플로팅 팝오버 (헤더 높이 불변) -->

@@ -6152,6 +6152,130 @@ body.reduce-motion .score-status-pill.flag-crown-four-alert {
   color: #334155;
 }
 
+/* 📘 게임 가이드 모달 (데스크톱 100vh 무간섭 fixed 오버레이) */
+.btn-guide-open {
+  white-space: nowrap;
+  padding: 6px 10px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #1E3A8A;
+  background: #EFF6FF;
+  border-color: #BFDBFE;
+}
+
+.btn-guide-open:hover:not(:disabled) {
+  background: #DBEAFE;
+  border-color: #93C5FD;
+}
+
+.guide-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 86;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(15, 23, 42, 0.58);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.guide-overlay.hidden {
+  display: none;
+}
+
+.guide-card {
+  width: min(780px, 100%);
+  max-height: min(88vh, 780px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 22px;
+  border-radius: 18px;
+  background: #FFFFFF;
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.32);
+}
+
+.guide-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #E2E8F0;
+}
+
+.guide-title {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.guide-subtitle {
+  margin: 4px 0 0;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.guide-section {
+  padding: 13px 15px;
+  border-radius: 12px;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+}
+
+.guide-section h3 {
+  margin: 0 0 8px;
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: #0F172A;
+}
+
+.guide-section p {
+  margin: 0 0 8px;
+  font-size: 0.81rem;
+  line-height: 1.58;
+  color: #334155;
+}
+
+.guide-section p:last-child {
+  margin-bottom: 0;
+}
+
+.guide-section ul {
+  margin: 0;
+  padding-left: 17px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.8rem;
+  line-height: 1.52;
+  color: #334155;
+}
+
+.guide-section code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: #E2E8F0;
+  color: #0F172A;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.guide-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid #E2E8F0;
+}
+
 /* 🎧 상단/로비 컴팩트 오디오 팝오버 (레이아웃 높이 무간섭) */
 .audio-popover {
   position: fixed;
@@ -6961,6 +7085,7 @@ body.reduce-motion .score-status-pill.flag-crown-four-alert {
 
   .codex-overlay,
   .rules-overlay,
+  .guide-overlay,
   .legal-overlay,
   .patch-notes-overlay {
     padding: 12px;
@@ -7004,6 +7129,7 @@ body.reduce-motion .score-status-pill.flag-crown-four-alert {
     grid-column: 1 / -1;
   }
 
+  .btn-guide-open,
   .btn-audio-menu,
   .audio-popover-mute-btn,
   .lobby-top-buttons .btn,
@@ -7042,6 +7168,7 @@ body.reduce-motion .score-status-pill.flag-crown-four-alert {
   }
 
   .rules-card,
+  .guide-card,
   .legal-card,
   .patch-notes-card {
     width: 100%;
